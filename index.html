@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مصنعك بلس | تطبيق طلبات التصنيع والصيانة</title>
+<meta name="description" content="مصنعك بلس منصة سعودية في الرياض تربط العملاء بالمصانع والورش والفنيين لخدمات التصنيع والصيانة والتوريد.">
+<meta name="theme-color" content="#0b2e35">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{--bg:#f4f6f6;--card:#fff;--ink:#12262b;--muted:#5b7076;--brand:#0b2e35;--accent:#e8a33d;--accent2:#178a6c;--line:#dde6e8;--danger:#c0392b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(135deg,var(--brand),#12424c);color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:24px}header p{margin:4px 0 0;color:#cfe0e3;font-size:13px}
+.badge{display:inline-block;background:var(--accent);color:#231600;font-weight:700;font-size:12px;padding:2px 10px;border-radius:99px;margin-inline-start:8px;vertical-align:middle}
+main{max-width:760px;margin:0 auto;padding:14px 14px 96px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+h2{font-size:18px;margin:0 0 10px}h3{font-size:15px;margin:0 0 6px}
+.muted{color:var(--muted);font-size:13px;line-height:1.7}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+textarea{min-height:70px;resize:vertical}
+.btn{display:inline-block;border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;background:var(--brand);color:#fff;text-decoration:none;text-align:center}
+.btn.accent{background:var(--accent);color:#231600}.btn.green{background:var(--accent2)}.btn.ghost{background:#eef3f4;color:var(--brand)}
+.btn.danger{background:var(--danger)}.btn.block{display:block;width:100%}.btn.small{padding:8px 12px;font-size:13px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 14px;cursor:pointer;font:inherit;font-size:13px}
+.chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;background:#eef3f4;color:var(--brand)}
+.tag.wait{background:#fdf0d8;color:#8a5a00}.tag.done{background:#dcf2e9;color:#0d5c46}.tag.demo{background:#f3e2f7;color:#6a1b7a}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#fff}
+.item img{max-width:100%;border-radius:10px;margin-top:8px}
+.quote{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.price{font-size:19px;font-weight:800;color:var(--brand)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:#eef3f4;border-radius:12px;padding:12px;text-align:center}
+.stat b{font-size:22px;display:block}
+nav{position:fixed;bottom:0;right:0;left:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:5;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:10px 4px 12px;font:inherit;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer}
+nav button.on{color:var(--brand);box-shadow:inset 0 3px 0 var(--accent)}
+nav .fab{flex:0 0 auto;align-self:center;background:var(--accent);color:#231600;border-radius:99px;padding:12px 20px;margin:0 6px;box-shadow:0 4px 14px rgba(232,163,61,.45)}
+.hidden{display:none!important}
+.offer{background:linear-gradient(135deg,#fdf3df,#fff);border:1px solid #f0d9a8}
+footer{max-width:760px;margin:0 auto;padding:0 14px 110px}
+footer a{color:var(--brand)}
+.toast{position:fixed;bottom:92px;right:50%;transform:translateX(50%);background:var(--brand);color:#fff;padding:11px 20px;border-radius:99px;font-size:14px;z-index:9;opacity:0;pointer-events:none;transition:.3s;max-width:92vw;text-align:center}
+.toast.show{opacity:1}
+.stars button{border:0;background:none;font-size:26px;cursor:pointer;color:#ccc;padding:0 2px}
+.stars button.on{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <h1>مصنعك بلس<span class="badge">نسخة تجريبية</span></h1>
+  <p>منصة سعودية في الرياض تربط العملاء بالمصانع والورش والفنيين — حديد، ألومنيوم، خشب، زجاج، ستانلس ستيل.</p>
+</header>
+
+<main>
+  <!-- ===== العميل ===== -->
+  <section id="view-customer">
+    <div class="card">
+      <h2>اطلب خدمة</h2>
+      <p class="muted">اكتب طلبك وسيصل إلى مزودين معتمدين في نفس التخصص يقدمون عروض أسعار أعمى، دون أن يروا بياناتك أو عروض بعضهم. تقارن وتختار الأنسب.</p>
+      <label>نوع الطلب</label>
+      <div class="chips" id="reqType">
+        <button class="chip on" data-v="تصنيع">تصنيع</button>
+        <button class="chip" data-v="صيانة">صيانة</button>
+        <button class="chip" data-v="توريد">توريد</button>
+      </div>
+      <label>التخصص</label>
+      <div class="chips" id="reqCat">
+        <button class="chip on" data-v="حديد">حديد</button>
+        <button class="chip" data-v="ألومنيوم">ألومنيوم</button>
+        <button class="chip" data-v="خشب">خشب</button>
+        <button class="chip" data-v="زجاج">زجاج</button>
+        <button class="chip" data-v="ستانلس ستيل">ستانلس ستيل</button>
+      </div>
+      <label>وصف الطلب</label>
+      <textarea id="reqDesc" placeholder="مثال: باب حديد خارجي مع دهان حراري"></textarea>
+      <div class="row">
+        <div><label>المقاسات</label><input id="reqSize" placeholder="مثال: 120×220 سم"></div>
+        <div><label>الحي</label><input id="reqDistrict" placeholder="مثال: حي النرجس، الرياض"></div>
+      </div>
+      <div class="row">
+        <div><label>اسمك</label><input id="reqName" placeholder="الاسم"></div>
+        <div><label>رقم الجوال</label><input id="reqPhone" inputmode="tel" placeholder="05xxxxxxxx"></div>
+      </div>
+      <label>صورة (اختياري)</label>
+      <input type="file" id="reqPhoto" accept="image/*">
+      <p class="muted">بياناتك لا تظهر للمزودين قبل أن تختار عرضاً.</p>
+      <button class="btn accent block" id="sendReq">إرسال الطلب واستقبال العروض</button>
+    </div>
+    <div class="card">
+      <h2>طلباتي</h2>
+      <div id="myRequests"><p class="muted">لا توجد طلبات بعد. جرّب إرسال طلبك الأول.</p></div>
+    </div>
+  </section>
+
+  <!-- ===== المزود ===== -->
+  <section id="view-provider" class="hidden">
+    <div class="card offer">
+      <h2>انضم كمزود خدمة</h2>
+      <p class="muted">أول شهر مجاناً، فقط عمولة 5% من المبيعات. بعد الشهر الأول: باقة اشتراك 3 شهور بـ2,500 و3% من المبيعات. جرّب الأول وشوف النتيجة بنفسك، وبعدها قرر الاستمرار.</p>
+      <label>اسم الورشة / المصنع</label><input id="provName" placeholder="اسم المنشأة">
+      <label>التخصص</label>
+      <select id="provCat"><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select>
+      <div class="row">
+        <div><label>رقم التواصل</label><input id="provPhone" inputmode="tel" placeholder="05xxxxxxxx"></div>
+        <div><label>الحي / المنطقة</label><input id="provDistrict" placeholder="الرياض"></div>
+      </div>
+      <p></p>
+      <button class="btn block" id="joinProv">تسجيل المزود</button>
+      <p class="muted">يُعتمد المزود من الإدارة قبل أن تصله الطلبات.</p>
+    </div>
+    <div class="card">
+      <h2>طلبات متاحة للتسعير الأعمى</h2>
+      <p class="muted">قدّم سعرك ومدة التنفيذ والضمان. لن ترى بيانات العميل ولا عروض المنافسين، ولن يرى العميل اسمك إلا إذا اختار عرضك.</p>
+      <label>أنا مزود معتمد</label>
+      <select id="asProvider"></select>
+      <div id="openRequests" style="margin-top:12px"></div>
+    </div>
+    <div class="card">
+      <h2>المزودون المسجلون</h2>
+      <div id="providerList"></div>
+    </div>
+  </section>
+
+  <!-- ===== الإدارة ===== -->
+  <section id="view-admin" class="hidden">
+    <div class="card">
+      <h2>لوحة الإدارة</h2>
+      <div class="stats">
+        <div class="stat"><b id="stReq">0</b>طلب</div>
+        <div class="stat"><b id="stProv">0</b>مزود</div>
+        <div class="stat"><b id="stQuotes">0</b>عرض سعر</div>
+      </div>
+      <label>الحد الأقصى للمزودين لكل طلب (تسعير أعمى)</label>
+      <select id="maxProviders"><option value="6">6 مزودين</option><option value="12">12 مزوداً</option></select>
+      <p class="muted">كلما قلّ العدد زادت فرصة فوز كل مزود بالطلب.</p>
+    </div>
+    <div class="card">
+      <h2>اعتماد المزودين</h2>
+      <div id="adminProviders"></div>
+    </div>
+    <div class="card">
+      <h2>كل الطلبات</h2>
+      <div id="adminRequests"></div>
+    </div>
+    <div class="card">
+      <h2>البيانات التجريبية</h2>
+      <p class="muted">هذه نسخة تجريبية: البيانات محفوظة في متصفح هذا الجهاز فقط وليست قاعدة بيانات مشتركة. البيانات التجريبية موسومة بوضوح ويمكن حذفها بضغطة.</p>
+      <div class="row">
+        <button class="btn ghost" id="seedDemo">تفعيل بيانات تجريبية</button>
+        <button class="btn danger" id="clearDemo">حذف البيانات التجريبية</button>
+      </div>
+      <p></p>
+      <button class="btn ghost block" id="clearAll">مسح كل بيانات هذا الجهاز</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="card">
+    <h3>تواصل معنا</h3>
+    <p class="muted">
+      الجوال: <a href="tel:+966507732879" dir="ltr">0507732879</a><br>
+      واتساب: <a href="https://wa.me/966507732879" target="_blank" rel="noopener">wa.me/966507732879</a><br>
+      البريد: <a href="mailto:info@masnaekplus.com">info@masnaekplus.com</a> · <a href="mailto:sales@masnaekplus.com">sales@masnaekplus.com</a><br>
+      الموقع: <a href="https://masnaekplus.com/" target="_blank" rel="noopener">masnaekplus.com</a><br>
+      إنستجرام: <a href="https://www.instagram.com/masnaek2025/" target="_blank" rel="noopener">@masnaek2025</a>
+    </p>
+    <button class="btn green block" id="installBtn" hidden>تثبيت التطبيق على الجوال</button>
+  </div>
+</footer>
+
+<nav>
+  <button data-view="customer" class="on">العميل</button>
+  <button class="fab" id="fab">اطلب الآن</button>
+  <button data-view="provider">مزود خدمة</button>
+  <button data-view="admin">الإدارة</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const KEY="masnaek-plus-demo-v1";
+let db=load();
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
+function fresh(){return{requests:[],providers:[],quotes:[],settings:{maxProviders:6},seq:1000}}
+function save(){localStorage.setItem(KEY,JSON.stringify(db))}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3200)}
+function chips(id){const el=document.getElementById(id);el.addEventListener("click",e=>{if(!e.target.dataset.v)return;[...el.children].forEach(c=>c.classList.remove("on"));e.target.classList.add("on")});return()=>el.querySelector(".on").dataset.v}
+const getType=chips("reqType"),getCat=chips("reqCat");
+
+/* التنقل */
+function show(view){
+  ["customer","provider","admin"].forEach(v=>document.getElementById("view-"+v).classList.toggle("hidden",v!==view));
+  document.querySelectorAll("nav button[data-view]").forEach(b=>b.classList.toggle("on",b.dataset.view===view));
+  window.scrollTo({top:0,behavior:"smooth"});render();
+}
+document.querySelectorAll("nav button[data-view]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view)));
+document.getElementById("fab").addEventListener("click",()=>{show("customer");document.getElementById("reqDesc").focus()});
+
+/* إرسال طلب */
+let photoData="";
+document.getElementById("reqPhoto").addEventListener("change",e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=()=>{photoData=r.result};r.readAsDataURL(f);
+});
+document.getElementById("sendReq").addEventListener("click",()=>{
+  const desc=document.getElementById("reqDesc").value.trim();
+  if(!desc){toast("اكتب وصف الطلب أولاً");return}
+  const req={id:"MP-"+(++db.seq),type:getType(),cat:getCat(),desc,
+    size:document.getElementById("reqSize").value.trim(),
+    district:document.getElementById("reqDistrict").value.trim(),
+    name:document.getElementById("reqName").value.trim(),
+    phone:document.getElementById("reqPhone").value.trim(),
+    photo:photoData,status:"بانتظار العروض",chosenQuoteId:null,rating:0,demo:false,at:Date.now()};
+  /* دعوة حتى الحد الأقصى من المزودين المعتمدين المطابقين */
+  req.invited=db.providers.filter(p=>p.approved&&p.cat===req.cat).slice(0,db.settings.maxProviders).map(p=>p.id);
+  db.requests.unshift(req);save();photoData="";
+  document.getElementById("reqDesc").value="";document.getElementById("reqPhoto").value="";
+  toast("تم إرسال طلبك "+req.id+" إلى "+req.invited.length+" مزود معتمد");
+  render();
+});
+
+/* تسجيل مزود */
+document.getElementById("joinProv").addEventListener("click",()=>{
+  const name=document.getElementById("provName").value.trim();
+  if(!name){toast("اكتب اسم الورشة أو المصنع");return}
+  db.providers.unshift({id:"P-"+(++db.seq),name,cat:document.getElementById("provCat").value,
+    phone:document.getElementById("provPhone").value.trim(),
+    district:document.getElementById("provDistrict").value.trim(),
+    approved:false,demo:false});
+  save();document.getElementById("provName").value="";
+  toast("تم التسجيل، بانتظار اعتماد الإدارة");render();
+});
+
+/* تقديم عرض أعمى */
+window.submitQuote=function(reqId){
+  const pid=document.getElementById("asProvider").value;
+  if(!pid){toast("اختر مزوداً معتمداً أولاً");return}
+  const price=parseFloat(document.getElementById("q-price-"+reqId).value);
+  const days=document.getElementById("q-days-"+reqId).value.trim();
+  const warranty=document.getElementById("q-war-"+reqId).value.trim();
+  if(!price||price<=0){toast("اكتب سعراً صحيحاً");return}
+  if(db.quotes.some(q=>q.reqId===reqId&&q.providerId===pid)){toast("قدمت عرضاً على هذا الطلب من قبل");return}
+  const req=db.requests.find(r=>r.id===reqId);
+  if(req&&req.invited&&req.invited.length&&!req.invited.includes(pid)){toast("هذا الطلب لم يصلك ضمن المزودين المدعوين");return}
+  db.quotes.push({id:"Q-"+(++db.seq),reqId,providerId:pid,price,days,warranty,demo:false});
+  save();toast("تم تقديم عرضك الأعمى بنجاح");render();
+};
+
+/* اختيار عرض وتقييم */
+window.chooseQuote=function(reqId,quoteId){
+  const req=db.requests.find(r=>r.id===reqId);if(!req)return;
+  req.chosenQuoteId=quoteId;req.status="تم اختيار مزود";
+  save();toast("تم الاختيار، ظهرت بيانات المزود الآن");render();
+};
+window.rate=function(reqId,n){
+  const req=db.requests.find(r=>r.id===reqId);if(!req)return;
+  req.rating=n;req.status="مكتمل";save();toast("شكراً لتقييمك");render();
+};
+window.approveProvider=function(id,ok){
+  const p=db.providers.find(x=>x.id===id);if(!p)return;
+  p.approved=ok;save();toast(ok?"تم اعتماد المزود":"تم إيقاف المزود");render();
+};
+
+/* بيانات تجريبية موسومة */
+document.getElementById("seedDemo").addEventListener("click",()=>{
+  if(db.providers.some(p=>p.demo)){toast("البيانات التجريبية مفعلة من قبل");return}
+  const cats=["حديد","ألومنيوم","خشب","زجاج","ستانلس ستيل","حديد"];
+  const names=["ورشة تجريبية أ","مصنع تجريبي ب","ورشة تجريبية ج","مصنع تجريبي د","ورشة تجريبية هـ","مصنع تجريبي و"];
+  names.forEach((n,i)=>db.providers.push({id:"P-D"+i,name:n,cat:cats[i],phone:"050000000"+i,district:"الرياض",approved:true,demo:true}));
+  const req={id:"MP-D1",type:"تصنيع",cat:"حديد",desc:"باب حديد خارجي (طلب تجريبي)",size:"120×220 سم",district:"حي تجريبي، الرياض",name:"عميل تجريبي",phone:"0500000000",photo:"",status:"بانتظار العروض",chosenQuoteId:null,rating:0,demo:true,at:Date.now(),invited:["P-D0","P-D5"]};
+  db.requests.unshift(req);
+  db.quotes.push({id:"Q-D1",reqId:"MP-D1",providerId:"P-D0",price:1850,days:"7 أيام",warranty:"سنة",demo:true});
+  db.quotes.push({id:"Q-D2",reqId:"MP-D1",providerId:"P-D5",price:2100,days:"5 أيام",warranty:"سنتان",demo:true});
+  save();toast("تم تفعيل البيانات التجريبية");render();
+});
+document.getElementById("clearDemo").addEventListener("click",()=>{
+  db.providers=db.providers.filter(p=>!p.demo);
+  db.requests=db.requests.filter(r=>!r.demo);
+  db.quotes=db.quotes.filter(q=>!q.demo);
+  save();toast("تم حذف البيانات التجريبية");render();
+});
+document.getElementById("clearAll").addEventListener("click",()=>{
+  if(!confirm("مسح كل بيانات هذا الجهاز؟"))return;
+  db=fresh();save();toast("تم المسح");render();
+});
+document.getElementById("maxProviders").addEventListener("change",e=>{
+  db.settings.maxProviders=parseInt(e.target.value,10);save();
+  toast("الحد الأقصى الآن "+db.settings.maxProviders+" مزودين لكل طلب");
+});
+
+/* العرض */
+function reqCard(r,forCustomer){
+  const quotes=db.quotes.filter(q=>q.reqId===r.id);
+  let h='<div class="item"><div class="row" style="align-items:center"><h3>'+esc(r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3>'+
+    '<span class="tag '+(r.status==="مكتمل"?"done":"wait")+'">'+esc(r.status)+'</span>'+
+    (r.demo?' <span class="tag demo">تجريبي</span>':"")+'</div>'+
+    '<p class="muted">'+esc(r.desc)+(r.size?" · المقاسات: "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+
+    (r.photo?'<img alt="صورة الطلب" src="'+r.photo+'">':"");
+  if(forCustomer){
+    if(!quotes.length)h+='<p class="muted">بانتظار عروض المزودين…</p>';
+    quotes.forEach((q,i)=>{
+      const p=db.providers.find(x=>x.id===q.providerId);
+      const chosen=r.chosenQuoteId===q.id;
+      h+='<div class="item quote"><div><div class="price">'+q.price.toLocaleString("ar-SA")+'</div>'+
+        '<div class="muted">مدة التنفيذ: '+esc(q.days||"—")+' · الضمان: '+esc(q.warranty||"—")+'</div>'+
+        (chosen&&p?'<div><b>'+esc(p.name)+'</b> · <a href="tel:'+esc(p.phone)+'">'+esc(p.phone)+'</a></div>'
+                  :'<div class="muted">عرض أعمى رقم '+(i+1)+' — هوية المزود مخفية</div>')+'</div>'+
+        (r.chosenQuoteId?(chosen?'<span class="tag done">تم الاختيار</span>':"")
+                        :'<button class="btn small accent" onclick="chooseQuote(\''+r.id+'\',\''+q.id+'\')">اختيار هذا العرض</button>')+'</div>';
+    });
+    if(r.chosenQuoteId){
+      h+='<div class="stars">'+[1,2,3,4,5].map(n=>'<button class="'+(r.rating>=n?"on":"")+'" onclick="rate(\''+r.id+'\','+n+')" aria-label="تقييم '+n+'">★</button>').join("")+
+        '<span class="muted"> قيّم التنفيذ بعد الانتهاء</span></div>';
+    }
+  }else{
+    h+='<p class="muted">عدد العروض: '+quotes.length+(r.name?" · العميل: "+esc(r.name):"")+(r.phone?" · "+esc(r.phone):"")+'</p>';
+  }
+  return h+"</div>";
+}
+function render(){
+  document.getElementById("myRequests").innerHTML=
+    db.requests.length?db.requests.map(r=>reqCard(r,true)).join(""):'<p class="muted">لا توجد طلبات بعد. جرّب إرسال طلبك الأول.</p>';
+  const approved=db.providers.filter(p=>p.approved);
+  document.getElementById("asProvider").innerHTML=
+    approved.length?approved.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.cat)+(p.demo?" (تجريبي)":"")+'</option>').join("")
+                   :'<option value="">لا يوجد مزود معتمد بعد</option>';
+  const open=db.requests.filter(r=>!r.chosenQuoteId);
+  document.getElementById("openRequests").innerHTML=
+    open.length?open.map(r=>'<div class="item"><h3>'+esc(r.id)+' — '+esc(r.type)+' '+esc(r.cat)+(r.demo?' <span class="tag demo">تجريبي</span>':"")+'</h3>'+
+      '<p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+
+      '<div class="row"><input id="q-price-'+r.id+'" type="number" min="1" placeholder="السعر">'+
+      '<input id="q-days-'+r.id+'" placeholder="مدة التنفيذ">'+
+      '<input id="q-war-'+r.id+'" placeholder="الضمان"></div><p></p>'+
+      '<button class="btn small block" onclick="submitQuote(\''+r.id+'\')">تقديم عرض أعمى</button></div>').join("")
+               :'<p class="muted">لا توجد طلبات مفتوحة حالياً.</p>';
+  document.getElementById("providerList").innerHTML=
+    db.providers.length?db.providers.map(p=>'<div class="item"><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span> '+
+      (p.approved?'<span class="tag done">معتمد</span>':'<span class="tag wait">بانتظار الاعتماد</span>')+
+      (p.demo?' <span class="tag demo">تجريبي</span>':"")+
+      '<div class="muted">'+esc(p.district||"")+'</div></div>').join("")
+                       :'<p class="muted">لا يوجد مزودون مسجلون بعد.</p>';
+  document.getElementById("adminProviders").innerHTML=
+    db.providers.length?db.providers.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span>'+
+      (p.demo?' <span class="tag demo">تجريبي</span>':"")+'<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+'</div></div>'+
+      '<button class="btn small '+(p.approved?"ghost":"green")+'" onclick="approveProvider(\''+p.id+'\','+(!p.approved)+')">'+(p.approved?"إيقاف":"اعتماد")+'</button></div>').join("")
+                       :'<p class="muted">لا يوجد مزودون بعد.</p>';
+  document.getElementById("adminRequests").innerHTML=
+    db.requests.length?db.requests.map(r=>reqCard(r,false)).join(""):'<p class="muted">لا توجد طلبات بعد.</p>';
+  document.getElementById("stReq").textContent=db.requests.length;
+  document.getElementById("stProv").textContent=db.providers.length;
+  document.getElementById("stQuotes").textContent=db.quotes.length;
+  document.getElementById("maxProviders").value=String(db.settings.maxProviders);
+}
+render();
+
+/* التثبيت على الجوال */
+let deferred=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;document.getElementById("installBtn").hidden=false});
+document.getElementById("installBtn").addEventListener("click",async()=>{
+  if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;
+  document.getElementById("installBtn").hidden=true;
+});
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+</script>
+</body>
+</html>
