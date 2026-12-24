@@ -6,6 +6,7 @@ import worker from "../src/index.js";
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0002_admin_accounts.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0003_notifications_verification_billing_support.sql", import.meta.url), "utf8"));
 
 class Statement {
   constructor(sql) { this.sql = sql; this.values = []; }
@@ -73,11 +74,15 @@ sqlite.prepare("UPDATE admin_sessions SET expires_at=datetime('now','-1 minute')
 r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
 assert.equal(r.status, 401);
 
-r = await call("/api/providers", { method: "POST", body: JSON.stringify({ name: "ورشة اختبار", category: "حديد", phone: "0501111111", district: "الرياض" }) });
+r = await call("/api/providers", { method: "POST", body: JSON.stringify({ name: "ورشة اختبار", category: "حديد", phone: "0501111111", district: "الرياض", crNumber: "1010000000", portfolioUrl: "https://example.com/work", serviceAreas: "شمال الرياض" }) });
+assert.equal(r.data.provider.verificationStatus, "بانتظار التوثيق");
 assert.equal(r.status, 201);
 const provider = r.data.provider, providerToken = r.data.token;
 
 r = await call(`/api/admin/providers/${provider.id}/approval`, { method: "PATCH", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ approved: true }) });
+assert.equal(r.status, 200);
+
+r = await call(`/api/admin/providers/${provider.id}/verification`, { method: "PATCH", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ status: "موثق" }) });
 assert.equal(r.status, 200);
 
 r = await call("/api/customers", { method: "POST", body: JSON.stringify({ name: "عميل اختبار", phone: "0502222222" }) });
@@ -103,15 +108,56 @@ assert.equal(r.status, 201);
 r = await call("/api/bootstrap", { headers: { authorization: `Bearer ${customerToken}` } });
 assert.equal(r.data.customerRequests[0].quotes.length, 1);
 assert.equal(r.data.customerRequests[0].quotes[0].providerName, null);
+assert.equal(r.data.customerRequests[0].quotes[0].verified, true);
+assert.equal(r.data.customerRequests[0].quotes[0].portfolioUrl, null);
+assert.equal(JSON.stringify(r.data.customerRequests).includes("1010000000"), false);
+assert.ok(r.data.customerNotifications.some((n) => n.eventType === "new_quote"));
 const quoteId = r.data.customerRequests[0].quotes[0].id;
 
 r = await call(`/api/requests/${requestId}/choose`, { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: JSON.stringify({ quoteId }) });
 assert.equal(r.status, 200);
 r = await call("/api/bootstrap", { headers: { authorization: `Bearer ${customerToken}` } });
 assert.equal(r.data.customerRequests[0].quotes[0].providerName, "ورشة اختبار");
+assert.equal(r.data.customerRequests[0].quotes[0].portfolioUrl, "https://example.com/work");
+r = await call("/api/bootstrap", { headers: { "x-provider-token": providerToken } });
+assert.ok(r.data.providerNotifications.some((n) => n.eventType === "quote_chosen"));
 
 r = await call(`/api/requests/${requestId}/rating`, { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: JSON.stringify({ stars: 5 }) });
 assert.equal(r.status, 200);
+
+// فواتير وعمولة ودعم ولوحة أرقام ونسخة احتياطية
+r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ paymentLink: "https://pay.example/masnaek" }) });
+assert.equal(r.status, 200); assert.equal(r.data.paymentLink, "https://pay.example/masnaek");
+r = await call("/api/admin/invoices", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN },
+  body: JSON.stringify({ providerId: provider.id, requestId, kind: "commission", amount: 90, paymentMethod: "payment_link" }) });
+assert.equal(r.status, 201); const invoiceId = r.data.invoice.id;
+r = await call("/api/bootstrap", { headers: { "x-provider-token": providerToken } });
+assert.equal(r.data.providerInvoices.length, 1);
+assert.equal(r.data.providerInvoices[0].paymentUrl, "https://pay.example/masnaek");
+assert.equal(r.data.providerInvoices[0].currency, "");
+r = await call(`/api/admin/invoices/${invoiceId}`, { method: "PATCH", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ status: "مدفوعة" }) });
+assert.equal(r.status, 200);
+r = await call("/api/support-tickets", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+  body: JSON.stringify({ subject: "استفسار", message: "متى توصل العروض؟" }) });
+assert.equal(r.status, 201); const ticketId = r.data.ticket.id;
+r = await call(`/api/admin/support-tickets/${ticketId}`, { method: "PATCH", headers: { "x-admin-token": env.ADMIN_TOKEN },
+  body: JSON.stringify({ status: "تم الرد", adminReply: "توصلك إشعارات داخل التطبيق عند كل عرض." }) });
+assert.equal(r.status, 200);
+r = await call("/api/bootstrap", { headers: { authorization: `Bearer ${customerToken}` } });
+assert.equal(r.data.supportTickets[0].status, "تم الرد");
+assert.ok(r.data.customerNotifications.some((n) => n.eventType === "support_reply"));
+r = await call("/api/notifications/read", { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: "{}" });
+assert.equal(r.status, 200);
+r = await call("/api/admin/overview", { headers: { "x-admin-token": env.ADMIN_TOKEN } });
+assert.equal(r.status, 200);
+assert.equal(r.data.metrics.verified_providers, 1);
+assert.equal(r.data.metrics.commission_paid, 90);
+assert.equal(r.data.metrics.conversion, 100);
+assert.ok(r.data.events.length > 0);
+r = await call("/api/admin/export", { headers: { "x-admin-token": env.ADMIN_TOKEN } });
+assert.equal(r.status, 200);
+assert.equal(JSON.stringify(r.data.backup).includes("token_hash"), false);
+assert.ok(r.data.backup.tables.invoices.length >= 1);
 
 r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ maxProviders: 12 }) });
 assert.equal(r.data.maxProviders, 12);

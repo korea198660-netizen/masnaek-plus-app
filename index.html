@@ -19,7 +19,8 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"مصنعك بلس","applicationCategory":"BusinessApplication","operatingSystem":"Web","url":"https://korea198660-netizen.github.io/masnaek-plus-app/","inLanguage":["ar","en"],"telephone":"+966507732879","email":"info@masnaekplus.com","areaServed":"Riyadh"}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/icon-180.svg">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="config.js" as="script">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="مصنعك بلس">
 <meta name="mobile-web-app-capable" content="yes">
@@ -78,14 +79,48 @@ footer a{color:var(--brand)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 button,input,select,textarea,a{min-height:44px}
 @media(max-width:560px){.steps{grid-template-columns:1fr}.row{flex-direction:column}.quote{align-items:flex-start;flex-direction:column}header h1{font-size:21px}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+/* ===== تلميع بصري قبل الربط بالموقع ===== */
+:root{--bg:#eef3f4;--ink:#0d2229;--muted:#526b72;--line:#d7e3e6;--shadow:0 10px 30px rgba(11,46,53,.08);--radius:18px}
+html{scroll-behavior:smooth}body{line-height:1.65;-webkit-font-smoothing:antialiased}
+header{background:linear-gradient(120deg,#08242b,#0b2e35 55%,#155263);box-shadow:0 8px 24px rgba(11,46,53,.22);padding:14px 16px 12px}
+.brandrow{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto}
+.logo{width:52px;height:52px;flex:0 0 52px;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.brandtext{flex:1;min-width:0}header h1{font-size:25px;letter-spacing:-.3px}
+#dbStatus{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:99px;padding:3px 12px;font-size:12px}
+#dbStatus::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.35}}
+main{padding-top:18px}.card{border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+.card h2{letter-spacing:-.2px}.hero{padding:26px 22px;background:radial-gradient(600px 300px at 85% -10%,rgba(232,163,61,.35),transparent 60%),linear-gradient(135deg,#08242b,#14505c)}
+.hero h2{font-size:27px}.hero .btn{padding:14px 22px;font-size:16px}
+.cats{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.cats span{border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:99px;padding:5px 13px;font-size:13px;font-weight:700}
+.btn{border-radius:14px;transition:transform .15s,box-shadow .15s,opacity .15s;box-shadow:0 4px 14px rgba(11,46,53,.12)}
+.btn:hover{transform:translateY(-1px)}.btn:active{transform:translateY(0) scale(.99)}
+.btn:disabled{opacity:.55;cursor:wait;transform:none}
+.btn.accent{box-shadow:0 6px 18px rgba(232,163,61,.4)}.btn.ghost{box-shadow:none}
+input,select,textarea{border-radius:13px;padding:12px 13px;background:#fbfdfe;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent2);box-shadow:0 0 0 3px rgba(23,138,108,.18);background:#fff}
+.chip{padding:9px 17px;font-weight:700;transition:.15s}.chip.on{box-shadow:0 4px 12px rgba(11,46,53,.25)}
+.item{border-radius:15px;padding:14px}.stats{grid-template-columns:repeat(auto-fit,minmax(104px,1fr))}
+.stat{background:linear-gradient(160deg,#f2f7f8,#e7eff1);border:1px solid var(--line)}.stat b{color:var(--brand)}
+nav{background:rgba(255,255,255,.94);backdrop-filter:blur(10px);box-shadow:0 -6px 24px rgba(11,46,53,.1)}
+nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
+.toast{box-shadow:0 10px 30px rgba(0,0,0,.28);font-weight:700;padding:13px 24px}
+.coupon{border-radius:15px}.refcode{background:linear-gradient(160deg,#f2f7f8,#e7eff1)}
+@media(max-width:560px){.hero{padding:22px 18px}.hero h2{font-size:23px}.card{padding:17px}.logo{width:46px;height:46px;flex-basis:46px}header h1{font-size:22px}.btn{width:100%}.row .btn{width:auto}.hero .row .btn{width:100%}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <header>
-  <button class="langbtn" id="langBtn" type="button">English</button><h1>مصنعك بلس<span class="badge">نسخة تجريبية</span></h1>
-  <p>منصة سعودية بالرياض تربطك بالمصانع والورش والفنيين — حديد، ألومنيوم، خشب، زجاج، وستانلس ستيل.</p>
-  <p id="dbStatus" style="font-weight:700" role="status" aria-live="polite">جارٍ التأكد من اتصال قاعدة البيانات…</p>
+  <div class="brandrow">
+    <img class="logo" src="icon.svg" alt="شعار مصنعك بلس" width="52" height="52">
+    <div class="brandtext">
+      <h1>مصنعك بلس<span class="badge">نسخة تجريبية</span></h1>
+      <p>منصة سعودية بالرياض تربطك بالمصانع والورش والفنيين — حديد، ألومنيوم، خشب، زجاج، وستانلس ستيل.</p>
+      <p id="dbStatus" style="font-weight:700" role="status" aria-live="polite">جارٍ التأكد من اتصال قاعدة البيانات…</p>
+    </div>
+    <button class="langbtn" id="langBtn" type="button" aria-label="Switch language">English</button>
+  </div>
 </header>
 
 <main>
@@ -103,6 +138,7 @@ button,input,select,textarea,a{min-height:44px}
         <button class="btn accent" id="heroOrder" type="button">ابدأ طلبك الحين</button>
         <button class="btn ghost" id="heroProvider" type="button">أنا مزود خدمة</button>
       </div>
+      <div class="cats" aria-label="التخصصات"><span>حديد</span><span>ألومنيوم</span><span>خشب</span><span>زجاج</span><span>ستانلس ستيل</span></div>
       <div class="trust"><span>لين 6 مزودين لكل طلب</span><span>بياناتك مخفية لين تختار</span><span>مزودين معتمدين من الإدارة</span><span>دعم على واتساب</span></div>
     </div>
     <div class="card" id="orderCard">
@@ -152,9 +188,25 @@ button,input,select,textarea,a{min-height:44px}
       <div class="row"><button class="btn ghost" id="copyRef" type="button">انسخ رابط الإحالة</button><a class="btn green" id="waRef" href="https://wa.me/?text=" target="_blank" rel="noopener">شارك على واتساب</a></div>
       <label>عندك كود إحالة؟ اكتبه هنا</label><input id="refBy" placeholder="مثال: MP-ABC123" style="text-transform:uppercase">
     </div>
+    <div class="card" id="customerNotifyCard">
+      <h2>إشعاراتي</h2>
+      <p class="muted">توصلك هنا تنبيهات العروض والاختيار وردود الدعم. واتساب التلقائي يحتاج مزوداً رسمياً وقوالب معتمدة، ولين يتوفر تقدر تشارك أي تنبيه يدوياً على واتساب.</p>
+      <div class="row"><button class="btn ghost" id="enableBrowserNotify" type="button">فعّل إشعارات المتصفح</button><button class="btn ghost" id="readCustomerNotify" type="button">علّم الكل كمقروء</button></div>
+      <div id="customerNotifications" style="margin-top:10px"><p class="muted">ما عندك إشعارات للحين.</p></div>
+    </div>
     <div class="card">
       <h2>طلباتي</h2>
       <div id="myRequests"><p class="muted">ما عندك طلبات للحين. ابدأ بطلب واحد واضح وراح تظهر عروضه هنا.</p></div>
+    </div>
+    <div class="card" id="supportCard">
+      <h2>الدعم الفني</h2>
+      <p class="muted">افتح تذكرة وراح يوصلك رد الإدارة هنا وبإشعار داخل التطبيق. وللأمر المستعجل كلّمنا واتساب: <a href="https://wa.me/966507732879" target="_blank" rel="noopener">wa.me/966507732879</a></p>
+      <label for="supportSubject">عنوان التذكرة *</label><input id="supportSubject" placeholder="مثال: استفسار عن عرض">
+      <label for="supportMessage">وش المشكلة أو الاستفسار؟ *</label><textarea id="supportMessage" placeholder="اكتب التفاصيل هنا"></textarea>
+      <div class="row"><div><label for="supportName">اسمك</label><input id="supportName" autocomplete="name" placeholder="الاسم"></div>
+      <div><label for="supportPhone">رقم جوالك</label><input id="supportPhone" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div></div>
+      <p></p><button class="btn block" id="sendSupport" type="button">ارسل تذكرة الدعم</button>
+      <div id="myTickets" style="margin-top:10px"></div>
     </div>
   </section>
 
@@ -170,6 +222,13 @@ button,input,select,textarea,a{min-height:44px}
         <div><label for="provPhone">رقم جوالك للتواصل *</label><input id="provPhone" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
         <div><label for="provDistrictSel">الحي / المنطقة</label><select id="provDistrictSel"></select><input id="provDistrictOther" class="hidden" placeholder="اكتب اسم حيّك"><a class="maplink" id="provMap" href="https://www.google.com/maps/search/?api=1&query=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6" target="_blank" rel="noopener">شف الحي على الخريطة</a></div>
       </div>
+      <h3>توثيق المنشأة (اختياري، يقوّي فرصك)</h3>
+      <div class="row">
+        <div><label for="provCR">رقم السجل التجاري</label><input id="provCR" inputmode="numeric" placeholder="10xxxxxxxx"></div>
+        <div><label for="provAreas">مناطق الخدمة</label><input id="provAreas" placeholder="مثال: شمال وشرق الرياض"></div>
+      </div>
+      <label for="provPortfolio">رابط صور أعمالك</label><input id="provPortfolio" inputmode="url" dir="ltr" placeholder="https://…">
+      <p class="muted">السجل ورابط الأعمال تشوفهم الإدارة للتوثيق بس. العميل يشوف شارة «مزود موثق» ومناطق خدمتك مع عرضك الأعمى، واسمك ورابط أعمالك ما يظهرون إلا بعد ما يختار عرضك.</p>
       <p></p>
       <button class="btn block" id="joinProv">سجّل كمزود</button>
       <p class="muted">ما توصلك الطلبات إلا بعد اعتماد الإدارة لك. الطلب يوصلك بوصفه وحيّه بس، وسعرك ما يشوفه المنافسون، وفرصتك أوضح لأن كل طلب يروح لعدد محدود من المزودين.</p>
@@ -180,6 +239,16 @@ button,input,select,textarea,a{min-height:44px}
       <label>أنا مزود معتمد</label>
       <select id="asProvider"></select>
       <div id="openRequests" style="margin-top:12px"></div>
+    </div>
+    <div class="card" id="providerNotifyCard">
+      <h2>إشعارات المزود</h2>
+      <div class="row"><button class="btn ghost" id="enableBrowserNotifyProv" type="button">فعّل إشعارات المتصفح</button><button class="btn ghost" id="readProviderNotify" type="button">علّم الكل كمقروء</button></div>
+      <div id="providerNotifications" style="margin-top:10px"><p class="muted">ما عندك إشعارات للحين.</p></div>
+    </div>
+    <div class="card" id="providerInvoicesCard">
+      <h2>فواتيري واشتراكي</h2>
+      <p class="muted">أول شهر مجاناً وعمولة 5% من المبيعات، وبعدها باقة 3 شهور بـ2,500 و3% من المبيعات. الفواتير هنا مسجلة من الإدارة، والدفع بتحويل أو رابط دفع تضبطه الإدارة لين تتوفر بوابة دفع رسمية.</p>
+      <div id="providerInvoices"><p class="muted">ما عندك فواتير للحين.</p></div>
     </div>
     <div class="card">
       <h2>المزودون المسجّلون</h2>
@@ -238,7 +307,19 @@ button,input,select,textarea,a{min-height:44px}
         <div class="stat"><b id="stReq">0</b>طلب</div>
         <div class="stat"><b id="stProv">0</b>مزود</div>
         <div class="stat"><b id="stQuotes">0</b>عرض سعر</div>
+        <div class="stat"><b id="stChosen">0</b>طلب مقفل</div>
+        <div class="stat"><b id="stConversion">0%</b>نسبة الإقفال</div>
+        <div class="stat"><b id="stRating">—</b>متوسط التقييم</div>
+        <div class="stat"><b id="stVerified">0</b>مزود موثق</div>
+        <div class="stat"><b id="stPaid">0</b>مدفوع مسجل</div>
+        <div class="stat"><b id="stCommission">0</b>عمولة مدفوعة</div>
+        <div class="stat"><b id="stUnpaid">0</b>غير مدفوع</div>
+        <div class="stat"><b id="stTickets">0</b>تذكرة مفتوحة</div>
       </div>
+      <label for="paymentLinkInput">رابط دفع عام (اختياري، يظهر بفواتير المزودين)</label>
+      <div class="row"><input id="paymentLinkInput" dir="ltr" placeholder="https://…"><button class="btn ghost" id="savePaymentLink" type="button">احفظ رابط الدفع</button></div>
+      <p class="muted">بدون رابط دفع، الفواتير تُحصّل يدوياً أو بتحويل وتُعلّم «مدفوعة» من هنا. لا توجد بوابة دفع مفترضة.</p>
+      <div class="row"><button class="btn ghost" id="exportJson" type="button">نزّل نسخة احتياطية JSON</button><button class="btn ghost" id="exportCsv" type="button">نزّل الطلبات والمزودين والفواتير CSV</button></div>
       <label>أقصى عدد مزودين لكل طلب (تسعير أعمى)</label>
       <select id="maxProviders"><option value="6">6 مزودين</option><option value="12">12 مزود</option></select>
       <p class="muted">كل ما قلّ العدد، زادت فرصة كل مزود يفوز بالطلب.</p>
@@ -250,6 +331,31 @@ button,input,select,textarea,a{min-height:44px}
     <div class="card admin-protected">
       <h2>كل الطلبات</h2>
       <div id="adminRequests"></div>
+    </div>
+    <div class="card admin-protected">
+      <h2>الفواتير والعمولات والاشتراكات</h2>
+      <label for="invProvider">المزود</label><select id="invProvider"></select>
+      <div class="row">
+        <div><label for="invKind">النوع</label><select id="invKind"><option value="commission">عمولة</option><option value="subscription">اشتراك</option><option value="manual">يدوية</option></select></div>
+        <div><label for="invAmount">المبلغ</label><input id="invAmount" type="number" min="0" step="any" placeholder="المبلغ"></div>
+        <div><label for="invMethod">طريقة الدفع</label><select id="invMethod"><option value="manual">يدوي</option><option value="bank_transfer">تحويل بنكي</option><option value="payment_link">رابط دفع</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="invDue">تاريخ الاستحقاق</label><input id="invDue" type="date"></div>
+        <div><label for="invNotes">ملاحظات</label><input id="invNotes" placeholder="مثال: عمولة طلب مقفل"></div>
+      </div>
+      <p></p><button class="btn block" id="createInvoice" type="button">أنشئ فاتورة</button>
+      <div id="adminInvoices" style="margin-top:10px"></div>
+    </div>
+    <div class="card admin-protected">
+      <h2>تذاكر الدعم</h2>
+      <div id="adminTickets"></div>
+    </div>
+    <div class="card admin-protected">
+      <h2>إشعارات الإدارة وسجل الأحداث والأخطاء</h2>
+      <div id="adminNotifications"></div>
+      <h3>آخر الأحداث</h3><div id="adminEvents"></div>
+      <h3>آخر الأخطاء</h3><div id="adminErrors"></div>
     </div>
     <div class="card admin-protected">
       <h2>البيانات التجريبية</h2>
@@ -274,6 +380,7 @@ button,input,select,textarea,a{min-height:44px}
       الموقع: <a href="https://masnaekplus.com/" target="_blank" rel="noopener">masnaekplus.com</a><br>
       إنستجرام: <a href="https://www.instagram.com/masnaek2025/" target="_blank" rel="noopener">@masnaek2025</a>
     </p>
+    <div class="row"><a class="btn green" href="https://wa.me/966507732879" target="_blank" rel="noopener">كلّمنا واتساب</a><a class="btn ghost" href="https://masnaekplus.com/" target="_blank" rel="noopener">الموقع الرئيسي</a><a class="btn ghost" href="https://www.instagram.com/masnaek2025/" target="_blank" rel="noopener">إنستجرام</a></div>
     <p class="muted"><a href="privacy.html">سياسة الخصوصية</a> · <a href="terms.html">الشروط والأحكام</a> · <a href="delete-account.html">حذف الحساب والبيانات</a></p>
     <button class="btn green block" id="installBtn" hidden>ثبّت التطبيق على جوالك</button>
   </div>
@@ -303,6 +410,11 @@ let adminSession=sessionStorage.getItem("masnaek-admin-session")||"";
 let adminUsername=sessionStorage.getItem("masnaek-admin-username")||"";
 let adminSetupRequired=false;
 async function api(path,options={}){
+  const trigger=document.activeElement&&document.activeElement.tagName==="BUTTON"?document.activeElement:null;
+  if(trigger&&!trigger.disabled){trigger.disabled=true;trigger.dataset.busy="1"}
+  try{return await apiInner(path,options)}finally{if(trigger&&trigger.dataset.busy){trigger.disabled=false;delete trigger.dataset.busy}}
+}
+async function apiInner(path,options={}){
   const headers={"content-type":"application/json",...(options.headers||{})};
   if(customerToken)headers.authorization="Bearer "+customerToken;
   if(providerToken)headers["x-provider-token"]=providerToken;
@@ -319,9 +431,12 @@ async function refreshRemote(){
     db.settings.maxProviders=data.maxProviders||6;
     db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[]}));
     db.quotes=[];
-    (data.customerRequests||[]).forEach(r=>(r.quotes||[]).forEach(q=>db.quotes.push({id:q.id,reqId:r.id,providerId:"hidden",price:q.price,days:q.duration,warranty:q.warranty,demo:q.demo,providerName:q.providerName,providerPhone:q.providerPhone})));
+    (data.customerRequests||[]).forEach(r=>(r.quotes||[]).forEach(q=>db.quotes.push({id:q.id,reqId:r.id,providerId:"hidden",price:q.price,days:q.duration,warranty:q.warranty,demo:q.demo,providerName:q.providerName,providerPhone:q.providerPhone,verified:q.verified,serviceAreas:q.serviceAreas,portfolioUrl:q.portfolioUrl})));
     db.openRequests=(data.providerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,myQuote:r.myQuote}));
-    db.providers=data.provider?[{id:data.provider.id,name:data.provider.name,cat:data.provider.category,phone:data.provider.phone,district:data.provider.district,approved:!!data.provider.approved,demo:!!data.provider.is_demo}]:[];
+    db.providers=data.provider?[{id:data.provider.id,name:data.provider.name,cat:data.provider.category,phone:data.provider.phone,district:data.provider.district,approved:!!data.provider.approved,demo:!!data.provider.is_demo,verificationStatus:data.provider.verification_status||"غير موثق",serviceAreas:data.provider.service_areas||""}]:[];
+    db.customerNotifications=data.customerNotifications||[];db.providerNotifications=data.providerNotifications||[];
+    db.providerInvoices=data.providerInvoices||[];db.supportTickets=data.supportTickets||[];db.paymentLink=data.paymentLink||"";
+    maybeBrowserNotify([...(db.customerNotifications||[]),...(db.providerNotifications||[])]);
     try{
       const auth=await api("/api/admin/auth/status");
       adminSetupRequired=!!auth.setupRequired;
@@ -331,14 +446,16 @@ async function refreshRemote(){
     if(adminSession){
       try{
         const admin=await api("/api/admin/overview");
-        db.adminCounts=admin.counts;db.adminProviders=admin.providers.map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo}));
+        db.adminCounts=admin.counts;db.adminMetrics=admin.metrics||admin.counts;db.adminInvoices=admin.invoices||[];db.adminTickets=admin.tickets||[];
+        db.adminEvents=admin.events||[];db.adminErrors=admin.errors||[];db.adminNotifications=admin.adminNotifications||[];db.paymentLink=admin.paymentLink||"";
+        db.adminProviders=admin.providers.map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق"}));
         db.adminRequests=admin.requests.map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount}));
         db.settings.maxProviders=admin.maxProviders;
       }catch(e){
         adminSession="";adminUsername="";sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username");
-        db.adminCounts=null;db.adminProviders=[];db.adminRequests=[];
+        db.adminCounts=null;db.adminProviders=[];db.adminRequests=[];db.adminMetrics=null;db.adminInvoices=[];db.adminTickets=[];db.adminEvents=[];db.adminErrors=[];db.adminNotifications=[];
       }
-    }else{db.adminCounts=null;db.adminProviders=[];db.adminRequests=[]}
+    }else{db.adminCounts=null;db.adminProviders=[];db.adminRequests=[];db.adminMetrics=null;db.adminInvoices=[];db.adminTickets=[];db.adminEvents=[];db.adminErrors=[];db.adminNotifications=[]}
     document.getElementById("dbStatus").textContent="قاعدة البيانات المشتركة متصلة";
     document.getElementById("adminDbNote").textContent="الطلبات والعروض محفوظة بقاعدة بيانات مشتركة وتوصل بين الأجهزة. البيانات التجريبية موسومة وتقدر الإدارة تحذفها.";
   }catch(e){
@@ -411,7 +528,7 @@ document.getElementById("joinProv").addEventListener("click",async()=>{
     const phone=document.getElementById("provPhone").value.trim();
     if(!name||!phone){toast("اكتب اسم المنشأة ورقم جوالك للتواصل");return}
     try{
-      const data=await api("/api/providers",{method:"POST",body:JSON.stringify({name,category:document.getElementById("provCat").value,phone,district:getDistrict("prov"),referralCode:referredByCode()})});
+      const data=await api("/api/providers",{method:"POST",body:JSON.stringify({name,category:document.getElementById("provCat").value,phone,district:getDistrict("prov"),referralCode:referredByCode(),crNumber:document.getElementById("provCR").value.trim(),portfolioUrl:document.getElementById("provPortfolio").value.trim(),serviceAreas:document.getElementById("provAreas").value.trim()})});
       providerToken=data.token;localStorage.setItem("masnaek-provider-token",providerToken);
       document.getElementById("provName").value="";toast("تم تسجيلك بقاعدة البيانات، وطلبك بانتظار اعتماد الإدارة");await refreshRemote();
     }catch(e){toast(e.message)}
@@ -421,7 +538,9 @@ document.getElementById("joinProv").addEventListener("click",async()=>{
   if(!name){toast("اكتب اسم ورشتك أو مصنعك");return}
   db.providers.unshift({id:"P-"+(++db.seq),name,cat:document.getElementById("provCat").value,
     phone:document.getElementById("provPhone").value.trim(),
-    district:getDistrict("prov"),
+    district:getDistrict("prov"),crNumber:document.getElementById("provCR").value.trim(),
+    portfolioUrl:document.getElementById("provPortfolio").value.trim(),serviceAreas:document.getElementById("provAreas").value.trim(),
+    verificationStatus:(document.getElementById("provCR").value.trim()||document.getElementById("provPortfolio").value.trim())?"بانتظار التوثيق":"غير موثق",
     approved:false,demo:false});
   save();document.getElementById("provName").value="";
   toast("تم تسجيلك، وبانتظار اعتماد الإدارة");render();
@@ -569,7 +688,10 @@ function reqCard(r,forCustomer){
       const chosen=r.chosenQuoteId===q.id;
       h+='<div class="item quote"><div><div class="price">'+q.price.toLocaleString("ar-SA")+'</div>'+
         '<div class="muted">مدة التنفيذ: '+esc(q.days||"—")+' · الضمان: '+esc(q.warranty||"—")+'</div>'+
-        (chosen&&(p||q.providerName)?'<div><b>'+esc(q.providerName||p.name)+'</b> · <a href="tel:'+esc(q.providerPhone||p.phone)+'">'+esc(q.providerPhone||p.phone)+'</a></div>'
+        (q.verified?'<div><span class="tag done">مزود موثق</span>'+(q.serviceAreas?' <span class="muted">'+esc(q.serviceAreas)+'</span>':"")+'</div>':"")+
+        (chosen&&(p||q.providerName)?'<div><b>'+esc(q.providerName||p.name)+'</b> · <a href="tel:'+esc(q.providerPhone||p.phone)+'">'+esc(q.providerPhone||p.phone)+'</a>'+
+          ' · <a target="_blank" rel="noopener" href="https://wa.me/'+esc(String(q.providerPhone||p.phone).replace(/\D/g,"").replace(/^0/,"966"))+'?text='+encodeURIComponent("السلام عليكم، اخترت عرضكم في مصنعك بلس لطلب "+(r.code||r.id))+'">واتساب المزود</a>'+
+          (q.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(q.portfolioUrl)+'">صور أعماله</a>':"")+'</div>'
                   :'<div class="muted">عرض أعمى رقم '+(i+1)+' — اسم المزود مخفي</div>')+'</div>'+
         (r.chosenQuoteId?(chosen?'<span class="tag done">تم الاختيار</span>':"")
                         :'<button class="btn small accent" onclick="chooseQuote(\''+r.id+'\',\''+q.id+'\')">اختر هالعرض</button>')+'</div>';
@@ -602,14 +724,18 @@ function render(){
   document.getElementById("providerList").innerHTML=
     db.providers.length?db.providers.map(p=>'<div class="item"><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span> '+
       (p.approved?'<span class="tag done">معتمد</span>':'<span class="tag wait">بانتظار الاعتماد</span>')+
+      (p.verificationStatus?'<span class="tag '+(p.verificationStatus==="موثق"?"done":"wait")+'">'+esc(p.verificationStatus)+'</span>':"")+
       (p.demo?' <span class="tag demo">تجريبي</span>':"")+
       '<div class="muted">'+esc(p.district||"")+'</div></div>').join("")
                        :'<p class="muted">ما فيه مزودين مسجّلين للحين. خلّك أول مزود معتمد بتخصصك.</p>';
   const adminProviders=API_MODE?(db.adminProviders||[]):db.providers;
   document.getElementById("adminProviders").innerHTML=
     adminProviders.length?adminProviders.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span>'+
-      (p.demo?' <span class="tag demo">تجريبي</span>':"")+'<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+'</div></div>'+
-      '<button class="btn small '+(p.approved?"ghost":"green")+'" onclick="approveProvider(\''+p.id+'\','+(!p.approved)+')">'+(p.approved?"إيقاف":"اعتماد")+'</button></div>').join("")
+      (p.demo?' <span class="tag demo">تجريبي</span>':"")+' <span class="tag '+(p.verificationStatus==="موثق"?"done":"wait")+'">'+esc(p.verificationStatus||"غير موثق")+'</span>'+
+      '<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+(p.serviceAreas?" · "+esc(p.serviceAreas):"")+'</div>'+
+      '<div class="muted">'+(p.crNumber?"السجل: "+esc(p.crNumber):"بدون سجل تجاري")+(p.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(p.portfolioUrl)+'">صور الأعمال</a>':"")+'</div></div>'+
+      '<div><button class="btn small '+(p.approved?"ghost":"green")+'" onclick="approveProvider(\''+p.id+'\','+(!p.approved)+')">'+(p.approved?"إيقاف":"اعتماد")+'</button> '+
+      '<button class="btn small ghost" onclick="verifyProvider(\''+p.id+'\',\''+(p.verificationStatus==="موثق"?"مرفوض":"موثق")+'\')">'+(p.verificationStatus==="موثق"?"إلغاء التوثيق":"توثيق")+'</button></div></div>').join("")
                        :'<p class="muted">'+(API_MODE&&!adminSession?'سجّل دخولك للإدارة حتى تشوف المزودين وتعتمدهم.':'ما فيه مزودين للحين.')+'</p>';
   const adminRequests=API_MODE?(db.adminRequests||[]):db.requests;
   document.getElementById("adminRequests").innerHTML=
@@ -618,6 +744,26 @@ function render(){
   document.getElementById("stProv").textContent=API_MODE&&db.adminCounts?db.adminCounts.providers:db.providers.length;
   document.getElementById("stQuotes").textContent=API_MODE&&db.adminCounts?db.adminCounts.quotes:db.quotes.length;
   document.getElementById("maxProviders").value=String(db.settings.maxProviders);
+  renderNotifications("customerNotifications",db.customerNotifications||[]);
+  renderNotifications("providerNotifications",db.providerNotifications||[]);
+  renderNotifications("adminNotifications",db.adminNotifications||[]);
+  document.getElementById("providerInvoices").innerHTML=(db.providerInvoices||[]).length?(db.providerInvoices||[]).map(v=>invoiceCard(v,false)).join(""):'<p class="muted">ما عندك فواتير للحين.</p>';
+  document.getElementById("myTickets").innerHTML=(db.supportTickets||[]).length?(db.supportTickets||[]).map(t=>ticketCard(t,false)).join(""):"";
+  const m=db.adminMetrics||{};
+  document.getElementById("stChosen").textContent=m.chosen??0;
+  document.getElementById("stConversion").textContent=(m.conversion??0)+"%";
+  document.getElementById("stRating").textContent=m.ratings?Number(m.avg_rating||0).toFixed(1):"—";
+  document.getElementById("stVerified").textContent=m.verified_providers??0;
+  document.getElementById("stPaid").textContent=Number(m.paid_total||0).toLocaleString("ar-SA");
+  document.getElementById("stCommission").textContent=Number(m.commission_paid||0).toLocaleString("ar-SA");
+  document.getElementById("stUnpaid").textContent=Number(m.unpaid_total||0).toLocaleString("ar-SA");
+  document.getElementById("stTickets").textContent=m.open_tickets??0;
+  if(document.activeElement!==document.getElementById("paymentLinkInput"))document.getElementById("paymentLinkInput").value=db.paymentLink||"";
+  document.getElementById("invProvider").innerHTML=adminProviders.length?adminProviders.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.cat)+'</option>').join(""):'<option value="">ما فيه مزودين للحين</option>';
+  document.getElementById("adminInvoices").innerHTML=(db.adminInvoices||[]).length?(db.adminInvoices||[]).map(v=>invoiceCard(v,true)).join(""):'<p class="muted">ما فيه فواتير للحين.</p>';
+  document.getElementById("adminTickets").innerHTML=(db.adminTickets||[]).length?(db.adminTickets||[]).map(t=>ticketCard(t,true)).join(""):'<p class="muted">ما فيه تذاكر دعم للحين.</p>';
+  document.getElementById("adminEvents").innerHTML=(db.adminEvents||[]).length?(db.adminEvents||[]).map(e=>'<div class="item"><b>'+esc(e.event_type)+'</b> <span class="muted">'+esc(e.details||"")+' · '+esc(e.created_at||"")+'</span></div>').join(""):'<p class="muted">ما فيه أحداث مسجلة للحين.</p>';
+  document.getElementById("adminErrors").innerHTML=(db.adminErrors||[]).length?(db.adminErrors||[]).map(e=>'<div class="item"><b>'+esc(e.method||"")+' '+esc(e.path||"")+'</b> <span class="muted">'+esc(e.message||"")+' · '+esc(e.created_at||"")+'</span></div>').join(""):'<p class="muted">ما فيه أخطاء مسجلة. زين.</p>';
   const adminLoggedIn=!API_MODE||!!adminSession;
   document.querySelectorAll(".admin-protected").forEach(el=>el.classList.toggle("hidden",!adminLoggedIn));
   document.getElementById("adminLoginBox").classList.toggle("hidden",!!adminSession);
@@ -631,6 +777,116 @@ function render(){
         :"سجّل دخولك باسم حساب الإدارة وكلمة السر. الجلسة تنتهي من نفسها بعد 12 ساعة."));
   applyTranslations();
 }
+
+/* ===== إشعارات وفواتير ودعم وتصدير ===== */
+function waShare(text){return "https://wa.me/?text="+encodeURIComponent(text)}
+function renderNotifications(elId,list){
+  const el=document.getElementById(elId);if(!el)return;
+  el.innerHTML=list.length?list.map(n=>'<div class="item"><div class="row" style="align-items:center"><b>'+esc(n.title)+'</b>'+
+    (n.read?'<span class="tag">مقروء</span>':'<span class="tag wait">جديد</span>')+'</div>'+
+    '<p class="muted">'+esc(n.body||"")+(n.createdAt?" · "+esc(n.createdAt):"")+'</p>'+
+    '<a class="btn small green" target="_blank" rel="noopener" href="'+waShare("مصنعك بلس: "+n.title+" — "+(n.body||""))+'">شارك على واتساب</a></div>').join("")
+    :'<p class="muted">ما عندك إشعارات للحين.</p>';
+}
+function maybeBrowserNotify(list){
+  if(!("Notification" in window)||Notification.permission!=="granted")return;
+  let seen=[];try{seen=JSON.parse(localStorage.getItem("masnaek-seen-notify")||"[]")}catch(e){}
+  const fresh=list.filter(n=>!n.read&&!seen.includes(n.id));
+  fresh.slice(0,3).forEach(n=>{try{new Notification("مصنعك بلس: "+n.title,{body:n.body||"",icon:"icons/icon-192.png"})}catch(e){}});
+  if(fresh.length)localStorage.setItem("masnaek-seen-notify",JSON.stringify([...seen,...fresh.map(n=>n.id)].slice(-200)));
+}
+async function enableBrowserNotify(){
+  if(!("Notification" in window)){toast("المتصفح ما يدعم الإشعارات");return}
+  const perm=await Notification.requestPermission();
+  toast(perm==="granted"?"فعّلنا إشعارات المتصفح":"ما انفعّلت الإشعارات، صندوق الإشعارات داخل التطبيق شغال");
+  if(perm==="granted")maybeBrowserNotify([...(db.customerNotifications||[]),...(db.providerNotifications||[])]);
+}
+document.getElementById("enableBrowserNotify").addEventListener("click",enableBrowserNotify);
+document.getElementById("enableBrowserNotifyProv").addEventListener("click",enableBrowserNotify);
+async function readNotifications(){
+  if(!API_MODE){toast("الإشعارات المشتركة تحتاج قاعدة البيانات");return}
+  try{await api("/api/notifications/read",{method:"POST",body:"{}"});await refreshRemote()}catch(e){toast(e.message)}
+}
+document.getElementById("readCustomerNotify").addEventListener("click",readNotifications);
+document.getElementById("readProviderNotify").addEventListener("click",readNotifications);
+function invoiceCard(v,admin){
+  const kind={commission:"عمولة",subscription:"اشتراك",manual:"فاتورة يدوية"}[v.kind]||v.kind;
+  return '<div class="item quote"><div><b>'+esc(v.invoiceNo)+'</b> <span class="tag">'+esc(kind)+'</span> '+
+    '<span class="tag '+(v.status==="مدفوعة"?"done":"wait")+'">'+esc(v.status)+'</span>'+
+    '<div class="price">'+Number(v.amount||0).toLocaleString("ar-SA")+(v.currency?" "+esc(v.currency):"")+'</div>'+
+    '<div class="muted">'+(admin&&v.providerName?esc(v.providerName)+" · ":"")+(v.dueAt?"الاستحقاق: "+esc(v.dueAt)+" · ":"")+esc(v.notes||"")+'</div>'+
+    (v.paymentUrl&&v.status!=="مدفوعة"?'<a class="btn small green" target="_blank" rel="noopener" href="'+esc(v.paymentUrl)+'">ادفع من رابط الدفع</a>':"")+
+    (!admin&&v.status!=="مدفوعة"&&!v.paymentUrl?'<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/966507732879?text='+encodeURIComponent("السلام عليكم، بخصوص فاتورة مصنعك بلس "+v.invoiceNo)+'">تواصل للدفع واتساب</a>':"")+
+    '</div>'+(admin?'<button class="btn small ghost" onclick="setInvoiceStatus(\''+v.id+'\',\''+(v.status==="مدفوعة"?"غير مدفوعة":"مدفوعة")+'\')">'+(v.status==="مدفوعة"?"رجّعها غير مدفوعة":"علّمها مدفوعة")+'</button>':"")+'</div>';
+}
+function ticketCard(t,admin){
+  return '<div class="item"><div class="row" style="align-items:center"><b>'+esc(t.subject)+'</b><span class="tag '+(t.status==="مغلقة"||t.status==="تم الرد"?"done":"wait")+'">'+esc(t.status)+'</span></div>'+
+    '<p class="muted">'+esc(t.message)+'</p>'+
+    (admin?'<p class="muted">'+esc(t.name||"")+' · '+esc(t.phone||"")+' · '+esc(t.requesterType||"")+'</p>':"")+
+    (t.adminReply?'<p><b>رد الإدارة:</b> '+esc(t.adminReply)+'</p>':"")+
+    (admin?'<textarea id="ticket-reply-'+t.id+'" placeholder="اكتب ردك هنا">'+esc(t.adminReply||"")+'</textarea><p></p>'+
+      '<div class="row"><button class="btn small" onclick="replyTicket(\''+t.id+'\',\'تم الرد\')">ارسل الرد</button>'+
+      '<button class="btn small ghost" onclick="replyTicket(\''+t.id+'\',\'مغلقة\')">أغلق التذكرة</button>'+
+      (t.phone?'<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/'+esc(String(t.phone).replace(/\D/g,"").replace(/^0/,"966"))+'?text='+encodeURIComponent("السلام عليكم، بخصوص تذكرة الدعم في مصنعك بلس: "+t.subject)+'">واتساب</a>':"")+'</div>':"")+'</div>';
+}
+window.verifyProvider=async function(id,status){
+  if(API_MODE){try{await api("/api/admin/providers/"+encodeURIComponent(id)+"/verification",{method:"PATCH",body:JSON.stringify({status})});toast("صارت حالة التوثيق: "+status);await refreshRemote()}catch(e){toast(e.message)}return}
+  const p=db.providers.find(x=>x.id===id);if(p){p.verificationStatus=status;save();render()}
+};
+window.setInvoiceStatus=async function(id,status){
+  try{await api("/api/admin/invoices/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status})});toast("صارت حالة الفاتورة: "+status);await refreshRemote()}catch(e){toast(e.message)}
+};
+window.replyTicket=async function(id,status){
+  const adminReply=document.getElementById("ticket-reply-"+id).value.trim();
+  try{await api("/api/admin/support-tickets/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status,adminReply})});toast("انحفظ رد التذكرة");await refreshRemote()}catch(e){toast(e.message)}
+};
+document.getElementById("sendSupport").addEventListener("click",async()=>{
+  const subject=document.getElementById("supportSubject").value.trim(),message=document.getElementById("supportMessage").value.trim();
+  if(!subject||!message){toast("اكتب عنوان التذكرة وتفاصيلها");return}
+  if(!API_MODE){toast("الدعم داخل التطبيق يحتاج قاعدة البيانات، كلّمنا واتساب الحين");return}
+  try{
+    await api("/api/support-tickets",{method:"POST",body:JSON.stringify({subject,message,
+      name:document.getElementById("supportName").value.trim()||document.getElementById("reqName").value.trim(),
+      phone:document.getElementById("supportPhone").value.trim()||document.getElementById("reqPhone").value.trim()})});
+    document.getElementById("supportSubject").value="";document.getElementById("supportMessage").value="";
+    toast("وصلت تذكرتك للإدارة");await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+document.getElementById("createInvoice").addEventListener("click",async()=>{
+  const providerId=document.getElementById("invProvider").value;
+  const amount=parseFloat(document.getElementById("invAmount").value);
+  if(!providerId){toast("اختر مزود أولاً");return}
+  if(!Number.isFinite(amount)||amount<0){toast("حط مبلغ صحيح");return}
+  try{
+    const data=await api("/api/admin/invoices",{method:"POST",body:JSON.stringify({providerId,amount,
+      kind:document.getElementById("invKind").value,paymentMethod:document.getElementById("invMethod").value,
+      dueAt:document.getElementById("invDue").value,notes:document.getElementById("invNotes").value.trim()})});
+    toast("أنشأنا فاتورة "+data.invoice.invoiceNo);await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+document.getElementById("savePaymentLink").addEventListener("click",async()=>{
+  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify({paymentLink:document.getElementById("paymentLinkInput").value.trim()})});toast("انحفظ رابط الدفع");await refreshRemote()}catch(e){toast(e.message)}
+});
+function downloadFile(name,content,type){
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+document.getElementById("exportJson").addEventListener("click",async()=>{
+  try{const data=await api("/api/admin/export");downloadFile("masnaek-plus-backup.json",JSON.stringify(data.backup,null,2),"application/json");toast("نزّلنا النسخة الاحتياطية")}catch(e){toast(e.message)}
+});
+function toCsv(rows){
+  if(!rows.length)return "";
+  const keys=Object.keys(rows[0]);
+  const cell=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  return keys.join(",")+"\n"+rows.map(r=>keys.map(k=>cell(r[k])).join(",")).join("\n");
+}
+document.getElementById("exportCsv").addEventListener("click",async()=>{
+  try{
+    const data=await api("/api/admin/export");const t=data.backup.tables;
+    downloadFile("masnaek-plus-export.csv","\ufeffطلبات\n"+toCsv(t.requests||[])+"\n\nمزودون\n"+toCsv(t.providers||[])+"\n\nفواتير\n"+toCsv(t.invoices||[]),"text/csv;charset=utf-8");
+    toast("نزّلنا ملف CSV");
+  }catch(e){toast(e.message)}
+});
 
 /* ===== الأحياء والخريطة ===== */
 const DISTRICTS=[["النرجس","Al Narjis"],["الياسمين","Al Yasmin"],["حطين","Hittin"],["الملقا","Al Malqa"],["العقيق","Al Aqiq"],["العارض","Al Arid"],["القيروان","Al Qairawan"],["النخيل","Al Nakheel"],["المحمدية","Al Mohammadiyah"],["الصحافة","Al Sahafa"],["الغدير","Al Ghadeer"],["الوادي","Al Wadi"],["التعاون","Al Taawun"],["الازدهار","Al Izdihar"],["المغرزات","Al Mughrizat"],["الروضة","Al Rawdah"],["النهضة","Al Nahdah"],["النسيم","Al Naseem"],["الشفا","Al Shifa"],["بدر","Badr"],["العزيزية","Al Aziziyah"],["الدار البيضاء","Al Dar Al Baida"],["المنصورة","Al Mansourah"],["السويدي","Al Suwaidi"],["البديعة","Al Badiah"],["العريجاء","Al Uraija"],["لبن","Laban"],["طويق","Tuwaiq"],["الملز","Al Malaz"],["السليمانية","Al Sulaymaniyah"],["العليا","Al Olaya"],["الورود","Al Wurud"],["المربع","Al Murabba"],["البطحاء","Al Batha"],["الفيحاء","Al Fayha"],["الجزيرة","Al Jazirah"],["الخليج","Al Khaleej"],["اليرموك","Al Yarmuk"],["قرطبة","Qurtubah"],["غرناطة","Granada"],["الشهداء","Al Shuhada"],["الريان","Al Rayyan"],["السلام","Al Salam"],["السلي","Al Sulay"],["الصناعية الثانية","Second Industrial City"],["حي آخر","Other district"]];
@@ -770,7 +1026,25 @@ const EN={
 "ما توصلك الطلبات إلا بعد اعتماد الإدارة لك. الطلب يوصلك بوصفه وحيّه بس، وسعرك ما يشوفه المنافسون، وفرصتك أوضح لأن كل طلب يروح لعدد محدود من المزودين.":"Providers are approved by admin before receiving requests. You see only the request description and district, competitors cannot see your price, and each request goes to a limited number of providers.",
 "ما عندك طلبات للحين. ابدأ بطلب واحد واضح وراح تظهر عروضه هنا.":"No requests yet. Start with one clear request and its quotes will appear here.",
 "ما فيه طلبات مفتوحة الحين. بعد اعتمادك راح تظهر هنا الطلبات اللي تناسب تخصصك.":"No open requests right now. After approval, requests matching your trade will appear here.",
-"ما فيه مزودين مسجّلين للحين. خلّك أول مزود معتمد بتخصصك.":"No providers registered yet. Be the first approved provider in your trade."
+"ما فيه مزودين مسجّلين للحين. خلّك أول مزود معتمد بتخصصك.":"No providers registered yet. Be the first approved provider in your trade.",
+"إشعاراتي":"My notifications","فعّل إشعارات المتصفح":"Enable browser notifications","علّم الكل كمقروء":"Mark all read",
+"ما عندك إشعارات للحين.":"No notifications yet.","الدعم الفني":"Technical support","عنوان التذكرة *":"Ticket subject *",
+"وش المشكلة أو الاستفسار؟ *":"Problem or question *","ارسل تذكرة الدعم":"Send support ticket",
+"توثيق المنشأة (اختياري، يقوّي فرصك)":"Business verification (optional)","رقم السجل التجاري":"Commercial registration number",
+"مناطق الخدمة":"Service areas","رابط صور أعمالك":"Portfolio / work photos link",
+"إشعارات المزود":"Provider notifications","فواتيري واشتراكي":"My invoices & subscription","ما عندك فواتير للحين.":"No invoices yet.",
+"طلب مقفل":"Closed requests","نسبة الإقفال":"Close rate","متوسط التقييم":"Average rating","مزود موثق":"Verified provider",
+"مدفوع مسجل":"Recorded paid","عمولة مدفوعة":"Paid commission","غير مدفوع":"Unpaid","تذكرة مفتوحة":"Open tickets",
+"احفظ رابط الدفع":"Save payment link","نزّل نسخة احتياطية JSON":"Download JSON backup",
+"الفواتير والعمولات والاشتراكات":"Invoices, commissions & subscriptions","المزود":"Provider","النوع":"Type",
+"عمولة":"Commission","اشتراك":"Subscription","يدوية":"Manual","المبلغ":"Amount","طريقة الدفع":"Payment method",
+"يدوي":"Manual","تحويل بنكي":"Bank transfer","رابط دفع":"Payment link","تاريخ الاستحقاق":"Due date","ملاحظات":"Notes",
+"أنشئ فاتورة":"Create invoice","تذاكر الدعم":"Support tickets","إشعارات الإدارة وسجل الأحداث والأخطاء":"Admin notifications, events & errors",
+"آخر الأحداث":"Recent events","آخر الأخطاء":"Recent errors","كلّمنا واتساب":"WhatsApp us","الموقع الرئيسي":"Main website",
+"غير موثق":"Unverified","بانتظار التوثيق":"Verification pending","موثق":"Verified","مرفوض":"Rejected",
+"توثيق":"Verify","إلغاء التوثيق":"Remove verification","شارك على واتساب":"Share on WhatsApp","جديد":"New","مقروء":"Read",
+"ما فيه فواتير للحين.":"No invoices yet.","ما فيه تذاكر دعم للحين.":"No support tickets yet.",
+"ما فيه أحداث مسجلة للحين.":"No events recorded yet.","ما فيه أخطاء مسجلة. زين.":"No errors recorded. Good."
 };
 const PH={"مثال: باب حديد خارجي مع دهان حراري":"e.g. External iron door with heat paint","مثال: 120×220 سم":"e.g. 120×220 cm","الاسم":"Name","اسم المنشأة":"Business name","كلمة السر":"Password","كلمة سر قوية":"Strong password","أعد كلمة السر":"Repeat password","رمز الإعداد":"Setup code","كلمة السر الحالية":"Current password","كلمة سر جديدة":"New password","أعد كلمة السر الجديدة":"Repeat new password","اكتب اسم حيّك":"Type the district name"};
 const origText=new WeakMap();

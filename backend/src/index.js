@@ -56,7 +56,13 @@ async function customerAuth(request, env) {
 async function providerAuth(request, env) {
   const token = request.headers.get("x-provider-token") || "";
   if (!token) throw new HttpError(401, "لازم تسجّل كمزود أولاً");
-  const row = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo FROM providers WHERE token_hash=?").bind(await sha256(token)).first();
+  let row;
+  try {
+    row = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status
+      FROM providers WHERE token_hash=?`).bind(await sha256(token)).first();
+  } catch {
+    row = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo FROM providers WHERE token_hash=?").bind(await sha256(token)).first();
+  }
   if (!row) throw new HttpError(401, "جلسة المزود مو صالحة");
   return row;
 }
@@ -171,11 +177,58 @@ async function inviteProviders(env, requestRow) {
     env.DB.prepare("INSERT OR IGNORE INTO request_invitations(request_id,provider_id) VALUES (?,?)").bind(requestRow.id, p.id)
   );
   if (statements.length) await env.DB.batch(statements);
-  return statements.length;
+  return (providers.results || []).map((p) => p.id);
 }
 async function logAdmin(env, action, entityType = "", entityId = "", details = "") {
   await env.DB.prepare("INSERT INTO admin_actions(id,action,entity_type,entity_id,details) VALUES (?,?,?,?,?)")
     .bind(crypto.randomUUID(), action, entityType, entityId, clean(details, 500)).run();
+}
+async function notify(env, recipientType, recipientId, eventType, title, body = "", requestId = null) {
+  try {
+    await env.DB.prepare(`INSERT INTO notifications(id,recipient_type,recipient_id,event_type,title,body,request_id)
+      VALUES (?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), recipientType, recipientId || "", eventType, clean(title, 200), clean(body, 500), requestId).run();
+  } catch { /* جداول الإشعارات تحتاج migration 0003؛ لا نكسر المسار الأساسي قبلها */ }
+}
+async function logEvent(env, eventType, entityType = "", entityId = "", details = "") {
+  try {
+    await env.DB.prepare("INSERT INTO app_events(id,event_type,entity_type,entity_id,details) VALUES (?,?,?,?,?)")
+      .bind(crypto.randomUUID(), eventType, entityType, entityId, clean(details, 500)).run();
+  } catch { /* قبل migration 0003 */ }
+}
+async function listNotifications(env, recipientType, recipientId) {
+  try {
+    const rows = await env.DB.prepare(`SELECT id,event_type,title,body,request_id,is_read,created_at FROM notifications
+      WHERE recipient_type=? AND recipient_id=? ORDER BY created_at DESC LIMIT 50`).bind(recipientType, recipientId).all();
+    return (rows.results || []).map((n) => ({ id: n.id, eventType: n.event_type, title: n.title, body: n.body, requestId: n.request_id, read: !!n.is_read, createdAt: n.created_at }));
+  } catch { return []; }
+}
+function publicInvoice(v) {
+  return { id: v.id, invoiceNo: v.invoice_no, providerId: v.provider_id, providerName: v.provider_name || null,
+    requestId: v.request_id, kind: v.kind, amount: v.amount, currency: v.currency || "", status: v.status,
+    paymentMethod: v.payment_method, paymentUrl: v.payment_url || "", dueAt: v.due_at, paidAt: v.paid_at,
+    notes: v.notes || "", createdAt: v.created_at };
+}
+async function providerInvoices(env, providerId) {
+  try {
+    const rows = await env.DB.prepare("SELECT * FROM invoices WHERE provider_id=? ORDER BY created_at DESC LIMIT 100").bind(providerId).all();
+    return (rows.results || []).map(publicInvoice);
+  } catch { return []; }
+}
+function publicTicket(t) {
+  return { id: t.id, requesterType: t.requester_type, name: t.name, phone: t.phone, subject: t.subject,
+    message: t.message, status: t.status, adminReply: t.admin_reply || "", createdAt: t.created_at, updatedAt: t.updated_at };
+}
+async function myTickets(env, type, id) {
+  try {
+    const rows = await env.DB.prepare("SELECT * FROM support_tickets WHERE requester_type=? AND requester_id=? ORDER BY created_at DESC LIMIT 50").bind(type, id).all();
+    return (rows.results || []).map(publicTicket);
+  } catch { return []; }
+}
+async function settingValue(env, key, fallback = "") {
+  try {
+    const row = await env.DB.prepare("SELECT value FROM settings WHERE key=?").bind(key).first();
+    return row?.value ?? fallback;
+  } catch { return fallback; }
 }
 function publicRequest(r) {
   return {
@@ -192,13 +245,17 @@ async function customerRequests(env, customerId) {
       SELECT q.id,q.price,q.duration,q.warranty,q.is_demo,q.created_at,
              CASE WHEN r.chosen_quote_id=q.id THEN p.name ELSE NULL END AS provider_name,
              CASE WHEN r.chosen_quote_id=q.id THEN p.phone ELSE NULL END AS provider_phone,
-             CASE WHEN r.chosen_quote_id=q.id THEN p.district ELSE NULL END AS provider_district
+             CASE WHEN r.chosen_quote_id=q.id THEN p.district ELSE NULL END AS provider_district,
+             p.verification_status AS verification_status, p.service_areas AS service_areas,
+             CASE WHEN r.chosen_quote_id=q.id THEN p.portfolio_url ELSE NULL END AS portfolio_url
       FROM quotes q JOIN requests r ON r.id=q.request_id JOIN providers p ON p.id=q.provider_id
       WHERE q.request_id=? ORDER BY q.created_at ASC`).bind(r.id).all();
     const rating = await env.DB.prepare("SELECT stars FROM ratings WHERE request_id=?").bind(r.id).first();
     out.push({ ...publicRequest(r), rating: rating?.stars || 0, quotes: (quotes.results || []).map((q) => ({
       id: q.id, price: q.price, duration: q.duration, warranty: q.warranty, demo: !!q.is_demo,
       providerName: q.provider_name, providerPhone: q.provider_phone, providerDistrict: q.provider_district,
+      verified: q.verification_status === "موثق", verificationStatus: q.verification_status || "غير موثق",
+      serviceAreas: q.service_areas || "", portfolioUrl: q.portfolio_url || null,
     })) });
   }
   return out;
@@ -231,14 +288,21 @@ export default {
         return json({ ok: true, service: "masnaek-plus-api", database: "connected", maxProviders: Number(row?.value || 6) }, 200, origin);
       }
       if (request.method === "GET" && path === "/api/bootstrap") {
-        const result = { ok: true, maxProviders: await maxProviders(env), customer: null, provider: null, customerRequests: [], providerRequests: [] };
+        const result = { ok: true, maxProviders: await maxProviders(env), paymentLink: await settingValue(env, "payment_link", ""),
+          customer: null, provider: null, customerRequests: [], providerRequests: [],
+          customerNotifications: [], providerNotifications: [], providerInvoices: [], supportTickets: [] };
         if (bearer(request)) {
           result.customer = await customerAuth(request, env);
           result.customerRequests = await customerRequests(env, result.customer.id);
+          result.customerNotifications = await listNotifications(env, "customer", result.customer.id);
+          result.supportTickets = await myTickets(env, "customer", result.customer.id);
         }
         if (request.headers.get("x-provider-token")) {
           result.provider = await providerAuth(request, env);
           result.providerRequests = await providerRequests(env, result.provider);
+          result.providerNotifications = await listNotifications(env, "provider", result.provider.id);
+          result.providerInvoices = await providerInvoices(env, result.provider.id);
+          if (!result.supportTickets.length) result.supportTickets = await myTickets(env, "provider", result.provider.id);
         }
         return json(result, 200, origin);
       }
@@ -253,9 +317,21 @@ export default {
         const body = await bodyJson(request); requireFields(body, ["name", "category", "phone"]);
         if (!CATEGORIES.has(body.category)) throw new HttpError(400, "التخصص مو صالح");
         const id = crypto.randomUUID(), token = randomToken();
-        await env.DB.prepare("INSERT INTO providers(id,name,category,phone,district,token_hash) VALUES (?,?,?,?,?,?)")
-          .bind(id, clean(body.name, 160), body.category, clean(body.phone, 40), clean(body.district, 120), await sha256(token)).run();
-        return json({ ok: true, provider: { id, name: clean(body.name, 160), category: body.category, approved: 0 }, token }, 201, origin);
+        const crNumber = clean(body.crNumber, 40), portfolioUrl = clean(body.portfolioUrl, 500), serviceAreas = clean(body.serviceAreas, 300);
+        if (portfolioUrl && !/^https?:\/\//i.test(portfolioUrl)) throw new HttpError(400, "رابط صور الأعمال لازم يبدأ بـ http أو https");
+        const verificationStatus = (crNumber || portfolioUrl) ? "بانتظار التوثيق" : "غير موثق";
+        try {
+          await env.DB.prepare(`INSERT INTO providers(id,name,category,phone,district,token_hash,cr_number,portfolio_url,service_areas,verification_status)
+            VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, clean(body.name, 160), body.category, clean(body.phone, 40), clean(body.district, 120),
+            await sha256(token), crNumber, portfolioUrl, serviceAreas, verificationStatus).run();
+        } catch (e) {
+          if (!String(e).includes("cr_number")) throw e;
+          await env.DB.prepare("INSERT INTO providers(id,name,category,phone,district,token_hash) VALUES (?,?,?,?,?,?)")
+            .bind(id, clean(body.name, 160), body.category, clean(body.phone, 40), clean(body.district, 120), await sha256(token)).run();
+        }
+        await notify(env, "admin", "", "provider_registered", "مزود جديد بانتظار الاعتماد", `${clean(body.name, 160)} — ${body.category}`);
+        await logEvent(env, "provider_registered", "provider", id, body.category);
+        return json({ ok: true, provider: { id, name: clean(body.name, 160), category: body.category, approved: 0, verificationStatus }, token }, 201, origin);
       }
       if (request.method === "POST" && path === "/api/requests") {
         const customer = await customerAuth(request, env);
@@ -268,8 +344,11 @@ export default {
         await env.DB.prepare(`INSERT INTO requests(id,code,customer_id,request_type,category,description,dimensions,district,photo_data_url,is_demo)
           VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, code, customer.id, body.type, body.category, clean(body.description, 2000),
           clean(body.dimensions, 200), clean(body.district, 200), photo || null, customer.is_demo ? 1 : 0).run();
-        const invited = await inviteProviders(env, { id, category: body.category });
-        return json({ ok: true, request: { id, code, invited } }, 201, origin);
+        const invitedIds = await inviteProviders(env, { id, category: body.category });
+        for (const pid of invitedIds) await notify(env, "provider", pid, "new_request", "وصلك طلب جديد للتسعير الأعمى", `${code} — ${body.type} ${body.category}`, id);
+        await notify(env, "admin", "", "new_request", "طلب جديد", `${code} — ${body.type} ${body.category} — مدعوون: ${invitedIds.length}`, id);
+        await logEvent(env, "request_created", "request", id, code);
+        return json({ ok: true, request: { id, code, invited: invitedIds.length } }, 201, origin);
       }
       if (request.method === "POST" && path === "/api/quotes") {
         const provider = await providerAuth(request, env);
@@ -277,7 +356,7 @@ export default {
         const body = await bodyJson(request); requireFields(body, ["requestId"]);
         const price = Number(body.price);
         if (!Number.isFinite(price) || price <= 0) throw new HttpError(400, "حط سعر صحيح");
-        const invited = await env.DB.prepare(`SELECT r.id,r.is_demo FROM request_invitations i JOIN requests r ON r.id=i.request_id
+        const invited = await env.DB.prepare(`SELECT r.id,r.is_demo,r.customer_id,r.code FROM request_invitations i JOIN requests r ON r.id=i.request_id
           WHERE i.request_id=? AND i.provider_id=? AND r.chosen_quote_id IS NULL AND r.status='بانتظار العروض'`)
           .bind(body.requestId, provider.id).first();
         if (!invited) throw new HttpError(403, "هالطلب مو متاح لهالمزود");
@@ -289,18 +368,23 @@ export default {
           if (String(e).includes("UNIQUE")) throw new HttpError(409, "قدّمت عرض على هالطلب من قبل");
           throw e;
         }
+        await notify(env, "customer", invited.customer_id, "new_quote", "وصلك عرض أعمى جديد", `طلبك ${invited.code} — قارن العروض واختر الأنسب`, body.requestId);
+        await logEvent(env, "quote_submitted", "quote", id, invited.code);
         return json({ ok: true, quote: { id } }, 201, origin);
       }
       const choose = path.match(/^\/api\/requests\/([^/]+)\/choose$/);
       if (request.method === "POST" && choose) {
         const customer = await customerAuth(request, env);
         const body = await bodyJson(request); requireFields(body, ["quoteId"]);
-        const quote = await env.DB.prepare(`SELECT q.id FROM quotes q JOIN requests r ON r.id=q.request_id
+        const quote = await env.DB.prepare(`SELECT q.id,q.provider_id,r.code FROM quotes q JOIN requests r ON r.id=q.request_id
           WHERE q.id=? AND q.request_id=? AND r.customer_id=? AND r.chosen_quote_id IS NULL`)
           .bind(body.quoteId, choose[1], customer.id).first();
         if (!quote) throw new HttpError(404, "العرض مو موجود أو تم الاختيار من قبل");
         await env.DB.prepare("UPDATE requests SET chosen_quote_id=?,status='تم اختيار مزود',updated_at=datetime('now') WHERE id=? AND customer_id=?")
           .bind(body.quoteId, choose[1], customer.id).run();
+        await notify(env, "provider", quote.provider_id, "quote_chosen", "تم اختيار عرضك", `طلب ${quote.code} — ظهرت بيانات التواصل بينك وبين العميل الحين`, choose[1]);
+        await notify(env, "admin", "", "quote_chosen", "تم اختيار عرض", `طلب ${quote.code}`, choose[1]);
+        await logEvent(env, "quote_chosen", "request", choose[1], quote.code);
         return json({ ok: true }, 200, origin);
       }
       const rating = path.match(/^\/api\/requests\/([^/]+)\/rating$/);
@@ -316,9 +400,38 @@ export default {
           ON CONFLICT(request_id) DO UPDATE SET stars=excluded.stars`)
           .bind(crypto.randomUUID(), row.id, customer.id, row.provider_id, stars, row.is_demo).run();
         await env.DB.prepare("UPDATE requests SET status='مكتمل',updated_at=datetime('now') WHERE id=?").bind(row.id).run();
+        await notify(env, "provider", row.provider_id, "rating", "وصلك تقييم جديد", `تقييمك ${stars} من 5`, row.id);
+        await logEvent(env, "rating_submitted", "request", row.id, String(stars));
         return json({ ok: true }, 200, origin);
       }
 
+      if (request.method === "POST" && path === "/api/notifications/read") {
+        const body = await bodyJson(request);
+        let type = "", ownerId = "";
+        if (bearer(request)) { const c = await customerAuth(request, env); type = "customer"; ownerId = c.id; }
+        else if (request.headers.get("x-provider-token")) { const pr = await providerAuth(request, env); type = "provider"; ownerId = pr.id; }
+        else throw new HttpError(401, "لازم تسجّل أولاً");
+        try {
+          if (body.id) await env.DB.prepare("UPDATE notifications SET is_read=1 WHERE id=? AND recipient_type=? AND recipient_id=?").bind(body.id, type, ownerId).run();
+          else await env.DB.prepare("UPDATE notifications SET is_read=1 WHERE recipient_type=? AND recipient_id=?").bind(type, ownerId).run();
+        } catch { /* قبل migration 0003 */ }
+        return json({ ok: true }, 200, origin);
+      }
+      if (request.method === "POST" && path === "/api/support-tickets") {
+        const body = await bodyJson(request); requireFields(body, ["subject", "message"]);
+        let type = "guest", ownerId = "", name = clean(body.name, 120), phone = clean(body.phone, 40);
+        if (bearer(request)) { const c = await customerAuth(request, env); type = "customer"; ownerId = c.id; name = name || c.name; phone = phone || c.phone; }
+        else if (request.headers.get("x-provider-token")) { const pr = await providerAuth(request, env); type = "provider"; ownerId = pr.id; name = name || pr.name; phone = phone || pr.phone; }
+        if (!name || !phone) throw new HttpError(400, "اكتب اسمك ورقم جوالك حتى نرد عليك");
+        const id = crypto.randomUUID();
+        try {
+          await env.DB.prepare(`INSERT INTO support_tickets(id,requester_type,requester_id,name,phone,subject,message) VALUES (?,?,?,?,?,?,?)`)
+            .bind(id, type, ownerId, name, phone, clean(body.subject, 200), clean(body.message, 2000)).run();
+        } catch { throw new HttpError(503, "الدعم الفني داخل التطبيق بانتظار تفعيل قاعدة البيانات، تواصل واتساب الحين"); }
+        await notify(env, "admin", "", "support_ticket", "تذكرة دعم جديدة", clean(body.subject, 200));
+        await logEvent(env, "support_ticket_created", "support_ticket", id, clean(body.subject, 200));
+        return json({ ok: true, ticket: { id, status: "جديدة" } }, 201, origin);
+      }
       if (request.method === "GET" && path === "/api/admin/auth/status") {
         let setupRequired = true;
         let account = null;
@@ -402,16 +515,49 @@ export default {
       if (path.startsWith("/api/admin/")) {
         await adminAuth(request, env);
         if (request.method === "GET" && path === "/api/admin/overview") {
-          const [providers, requests, counts] = await Promise.all([
-            env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo,created_at FROM providers ORDER BY created_at DESC LIMIT 200").all(),
+          let providers;
+          try {
+            providers = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,created_at,cr_number,portfolio_url,service_areas,verification_status,verified_at
+              FROM providers ORDER BY created_at DESC LIMIT 200`).all();
+          } catch {
+            providers = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo,created_at FROM providers ORDER BY created_at DESC LIMIT 200").all();
+          }
+          const [requests, counts] = await Promise.all([
             env.DB.prepare(`SELECT r.*,c.name AS customer_name,c.phone AS customer_phone,
               (SELECT COUNT(*) FROM quotes q WHERE q.request_id=r.id) AS quote_count,
               (SELECT COUNT(*) FROM request_invitations i WHERE i.request_id=r.id) AS invited_count
               FROM requests r JOIN customers c ON c.id=r.customer_id ORDER BY r.created_at DESC LIMIT 200`).all(),
             env.DB.prepare(`SELECT (SELECT COUNT(*) FROM requests) AS requests,(SELECT COUNT(*) FROM providers) AS providers,
-              (SELECT COUNT(*) FROM quotes) AS quotes`).first(),
+              (SELECT COUNT(*) FROM quotes) AS quotes,
+              (SELECT COUNT(*) FROM requests WHERE chosen_quote_id IS NOT NULL) AS chosen,
+              (SELECT COUNT(*) FROM requests WHERE status='مكتمل') AS completed,
+              (SELECT COUNT(*) FROM providers WHERE approved=1) AS approved_providers,
+              (SELECT COALESCE(AVG(stars),0) FROM ratings) AS avg_rating,
+              (SELECT COUNT(*) FROM ratings) AS ratings`).first(),
           ]);
-          return json({ ok: true, maxProviders: await maxProviders(env), counts,
+          let metrics = { ...counts }, invoices = [], tickets = [], events = [], errors = [], adminNotifications = [];
+          try {
+            const extra = await env.DB.prepare(`SELECT
+              (SELECT COUNT(*) FROM providers WHERE verification_status='موثق') AS verified_providers,
+              (SELECT COALESCE(SUM(amount),0) FROM invoices WHERE status='مدفوعة') AS paid_total,
+              (SELECT COALESCE(SUM(amount),0) FROM invoices WHERE status='مدفوعة' AND kind='commission') AS commission_paid,
+              (SELECT COALESCE(SUM(amount),0) FROM invoices WHERE status IN ('غير مدفوعة','بانتظار التأكيد')) AS unpaid_total,
+              (SELECT COUNT(*) FROM support_tickets WHERE status IN ('جديدة','قيد المعالجة')) AS open_tickets`).first();
+            metrics = { ...counts, ...extra };
+            const inv = await env.DB.prepare(`SELECT v.*,p.name AS provider_name FROM invoices v LEFT JOIN providers p ON p.id=v.provider_id
+              ORDER BY v.created_at DESC LIMIT 200`).all();
+            invoices = (inv.results || []).map(publicInvoice);
+            const tk = await env.DB.prepare("SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 100").all();
+            tickets = (tk.results || []).map(publicTicket);
+            const ev = await env.DB.prepare("SELECT * FROM app_events ORDER BY created_at DESC LIMIT 50").all();
+            events = ev.results || [];
+            const er = await env.DB.prepare("SELECT * FROM error_events ORDER BY created_at DESC LIMIT 50").all();
+            errors = er.results || [];
+            adminNotifications = await listNotifications(env, "admin", "");
+          } catch { /* قبل migration 0003: لوحة الأرقام الأساسية بس */ }
+          metrics.conversion = metrics.requests ? Math.round((Number(metrics.chosen || 0) / Number(metrics.requests)) * 1000) / 10 : 0;
+          return json({ ok: true, maxProviders: await maxProviders(env), paymentLink: await settingValue(env, "payment_link", ""),
+            counts, metrics, invoices, tickets, events, errors, adminNotifications,
             providers: providers.results || [],
             requests: (requests.results || []).map((r) => ({ ...publicRequest(r), customerName: r.customer_name, customerPhone: r.customer_phone, quoteCount: r.quote_count, invitedCount: r.invited_count })) }, 200, origin);
         }
@@ -422,24 +568,134 @@ export default {
           const result = await env.DB.prepare("UPDATE providers SET approved=?,updated_at=datetime('now') WHERE id=?").bind(approved, approve[1]).run();
           if (!result.meta?.changes) throw new HttpError(404, "المزود مو موجود");
           await logAdmin(env, approved ? "approve_provider" : "suspend_provider", "provider", approve[1]);
+          await notify(env, "provider", approve[1], approved ? "provider_approved" : "provider_suspended",
+            approved ? "تم اعتمادك كمزود" : "تم إيقاف حسابك مؤقتاً",
+            approved ? "الحين توصلك الطلبات اللي تناسب تخصصك للتسعير الأعمى" : "تواصل مع الدعم لمعرفة التفاصيل");
+          await logEvent(env, approved ? "provider_approved" : "provider_suspended", "provider", approve[1]);
           return json({ ok: true }, 200, origin);
         }
         if (request.method === "PUT" && path === "/api/admin/settings") {
           const body = await bodyJson(request);
-          const value = Number(body.maxProviders);
-          if (![6, 12].includes(value)) throw new HttpError(400, "الحد المسموح 6 أو 12 بس");
-          await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES ('max_providers',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
-            .bind(String(value)).run();
-          await logAdmin(env, "update_max_providers", "settings", "max_providers", String(value));
-          return json({ ok: true, maxProviders: value }, 200, origin);
+          const out = { ok: true };
+          if (body.maxProviders !== undefined) {
+            const value = Number(body.maxProviders);
+            if (![6, 12].includes(value)) throw new HttpError(400, "الحد المسموح 6 أو 12 بس");
+            await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES ('max_providers',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+              .bind(String(value)).run();
+            await logAdmin(env, "update_max_providers", "settings", "max_providers", String(value));
+            out.maxProviders = value;
+          }
+          if (body.paymentLink !== undefined) {
+            const link = clean(body.paymentLink, 500);
+            if (link && !/^https:\/\//i.test(link)) throw new HttpError(400, "رابط الدفع لازم يبدأ بـ https");
+            await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES ('payment_link',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+              .bind(link).run();
+            await logAdmin(env, "update_payment_link", "settings", "payment_link", link ? "set" : "cleared");
+            out.paymentLink = link;
+          }
+          return json(out, 200, origin);
+        }
+        const verify = path.match(/^\/api\/admin\/providers\/([^/]+)\/verification$/);
+        if (request.method === "PATCH" && verify) {
+          const body = await bodyJson(request);
+          const status = clean(body.status, 40);
+          if (!["موثق", "مرفوض", "بانتظار التوثيق", "غير موثق"].includes(status)) throw new HttpError(400, "حالة التوثيق مو صالحة");
+          let result;
+          try {
+            result = await env.DB.prepare(`UPDATE providers SET verification_status=?,
+              verified_at=CASE WHEN ?='موثق' THEN datetime('now') ELSE verified_at END,updated_at=datetime('now') WHERE id=?`)
+              .bind(status, status, verify[1]).run();
+          } catch { throw new HttpError(503, "التوثيق بانتظار تفعيل migration 0003 على قاعدة البيانات"); }
+          if (!result.meta?.changes) throw new HttpError(404, "المزود مو موجود");
+          await logAdmin(env, "provider_verification", "provider", verify[1], status);
+          await notify(env, "provider", verify[1], "verification", status === "موثق" ? "تم توثيق حسابك" : "تحديث حالة التوثيق",
+            status === "موثق" ? "شارة «مزود موثق» تظهر للعملاء مع عروضك بدون كشف اسمك قبل الاختيار" : `حالة توثيقك الحين: ${status}`);
+          await logEvent(env, "provider_verification", "provider", verify[1], status);
+          return json({ ok: true, verificationStatus: status }, 200, origin);
+        }
+        if (request.method === "POST" && path === "/api/admin/invoices") {
+          const body = await bodyJson(request); requireFields(body, ["providerId"]);
+          const amount = Number(body.amount);
+          if (!Number.isFinite(amount) || amount < 0) throw new HttpError(400, "حط مبلغ صحيح");
+          const kind = ["commission", "subscription", "manual"].includes(body.kind) ? body.kind : "manual";
+          const method = ["manual", "bank_transfer", "payment_link"].includes(body.paymentMethod) ? body.paymentMethod : "manual";
+          const paymentUrl = clean(body.paymentUrl, 500) || (method === "payment_link" ? await settingValue(env, "payment_link", "") : "");
+          if (paymentUrl && !/^https:\/\//i.test(paymentUrl)) throw new HttpError(400, "رابط الدفع لازم يبدأ بـ https");
+          const provider = await env.DB.prepare("SELECT id FROM providers WHERE id=?").bind(body.providerId).first();
+          if (!provider) throw new HttpError(404, "المزود مو موجود");
+          const id = crypto.randomUUID();
+          const invoiceNo = "INV-" + new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + id.slice(0, 6).toUpperCase();
+          try {
+            await env.DB.prepare(`INSERT INTO invoices(id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,due_at,notes)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(id, invoiceNo, body.providerId, clean(body.requestId, 80) || null, kind, amount,
+              clean(body.currency, 20), method, paymentUrl, clean(body.dueAt, 40) || null, clean(body.notes, 500)).run();
+          } catch { throw new HttpError(503, "الفواتير بانتظار تفعيل migration 0003 على قاعدة البيانات"); }
+          await logAdmin(env, "create_invoice", "invoice", id, invoiceNo);
+          await notify(env, "provider", body.providerId, "invoice", "عندك فاتورة جديدة", `${invoiceNo} — المبلغ ${amount}${clean(body.currency, 20) ? " " + clean(body.currency, 20) : ""}`);
+          await logEvent(env, "invoice_created", "invoice", id, invoiceNo);
+          return json({ ok: true, invoice: { id, invoiceNo } }, 201, origin);
+        }
+        const invoicePatch = path.match(/^\/api\/admin\/invoices\/([^/]+)$/);
+        if (request.method === "PATCH" && invoicePatch) {
+          const body = await bodyJson(request);
+          const status = clean(body.status, 40);
+          if (!["غير مدفوعة", "بانتظار التأكيد", "مدفوعة", "ملغاة"].includes(status)) throw new HttpError(400, "حالة الدفع مو صالحة");
+          let result;
+          try {
+            result = await env.DB.prepare(`UPDATE invoices SET status=?,
+              paid_at=CASE WHEN ?='مدفوعة' THEN datetime('now') ELSE paid_at END,updated_at=datetime('now') WHERE id=?`)
+              .bind(status, status, invoicePatch[1]).run();
+          } catch { throw new HttpError(503, "الفواتير بانتظار تفعيل migration 0003 على قاعدة البيانات"); }
+          if (!result.meta?.changes) throw new HttpError(404, "الفاتورة مو موجودة");
+          const inv = await env.DB.prepare("SELECT provider_id,invoice_no FROM invoices WHERE id=?").bind(invoicePatch[1]).first();
+          await logAdmin(env, "update_invoice_status", "invoice", invoicePatch[1], status);
+          if (inv?.provider_id) await notify(env, "provider", inv.provider_id, "invoice_status", "تحديث حالة فاتورة", `${inv.invoice_no} — ${status}`);
+          await logEvent(env, "invoice_status", "invoice", invoicePatch[1], status);
+          return json({ ok: true }, 200, origin);
+        }
+        const ticketPatch = path.match(/^\/api\/admin\/support-tickets\/([^/]+)$/);
+        if (request.method === "PATCH" && ticketPatch) {
+          const body = await bodyJson(request);
+          const status = clean(body.status, 40) || "تم الرد";
+          if (!["جديدة", "قيد المعالجة", "تم الرد", "مغلقة"].includes(status)) throw new HttpError(400, "حالة التذكرة مو صالحة");
+          let result;
+          try {
+            result = await env.DB.prepare("UPDATE support_tickets SET status=?,admin_reply=?,updated_at=datetime('now') WHERE id=?")
+              .bind(status, clean(body.adminReply, 2000), ticketPatch[1]).run();
+          } catch { throw new HttpError(503, "الدعم بانتظار تفعيل migration 0003 على قاعدة البيانات"); }
+          if (!result.meta?.changes) throw new HttpError(404, "التذكرة مو موجودة");
+          const ticket = await env.DB.prepare("SELECT requester_type,requester_id,subject FROM support_tickets WHERE id=?").bind(ticketPatch[1]).first();
+          await logAdmin(env, "update_support_ticket", "support_ticket", ticketPatch[1], status);
+          if (ticket && ticket.requester_id && ["customer", "provider"].includes(ticket.requester_type)) {
+            await notify(env, ticket.requester_type, ticket.requester_id, "support_reply", "ردّينا على تذكرة الدعم", ticket.subject);
+          }
+          await logEvent(env, "support_ticket_updated", "support_ticket", ticketPatch[1], status);
+          return json({ ok: true }, 200, origin);
+        }
+        if (request.method === "GET" && path === "/api/admin/export") {
+          const tables = ["customers", "providers", "requests", "request_invitations", "quotes", "ratings", "settings", "admin_actions",
+            "notifications", "app_events", "error_events", "invoices", "support_tickets"];
+          const backup = { exportedAt: new Date().toISOString(), service: "masnaek-plus", tables: {} };
+          for (const table of tables) {
+            try {
+              const rows = await env.DB.prepare(`SELECT * FROM ${table} LIMIT 5000`).all();
+              backup.tables[table] = (rows.results || []).map((row) => {
+                const copy = { ...row };
+                delete copy.token_hash; delete copy.password_hash; delete copy.password_salt;
+                return copy;
+              });
+            } catch { backup.tables[table] = []; }
+          }
+          await logAdmin(env, "export_backup", "backup", "", backup.exportedAt);
+          return json({ ok: true, backup }, 200, origin);
         }
         const reinvite = path.match(/^\/api\/admin\/requests\/([^/]+)\/invite$/);
         if (request.method === "POST" && reinvite) {
           const row = await env.DB.prepare("SELECT id,category FROM requests WHERE id=? AND chosen_quote_id IS NULL").bind(reinvite[1]).first();
           if (!row) throw new HttpError(404, "الطلب مو موجود أو مغلق");
-          const invited = await inviteProviders(env, row);
-          await logAdmin(env, "invite_providers", "request", row.id, String(invited));
-          return json({ ok: true, invited }, 200, origin);
+          const invitedIds = await inviteProviders(env, row);
+          await logAdmin(env, "invite_providers", "request", row.id, String(invitedIds.length));
+          return json({ ok: true, invited: invitedIds.length }, 200, origin);
         }
         if (request.method === "POST" && path === "/api/admin/demo/seed") {
           const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM providers WHERE is_demo=1").first();
@@ -483,6 +739,12 @@ export default {
       throw new HttpError(404, "هالمسار مو موجود");
     } catch (error) {
       const status = error instanceof HttpError ? error.status : 500;
+      if (status >= 500) {
+        try {
+          await env.DB.prepare("INSERT INTO error_events(id,path,method,message) VALUES (?,?,?,?)")
+            .bind(crypto.randomUUID(), path, request.method, clean(error?.message || "error", 500)).run();
+        } catch { /* قبل migration 0003 */ }
+      }
       return json({ ok: false, error: status === 500 ? "صار خطأ بالخادم" : error.message }, status, origin);
     }
   },
