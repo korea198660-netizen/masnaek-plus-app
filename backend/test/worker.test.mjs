@@ -3,6 +3,18 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../src/index.js";
 
+// حاكِ حد Cloudflare Workers الحقيقي: PBKDF2 بأكثر من 100000 تكرار يرمي
+// NotSupportedError في الإنتاج بينما Node يقبله، وهذا كان سبب فشل إنشاء الأدمن حياً.
+const originalDeriveBits = crypto.subtle.deriveBits.bind(crypto.subtle);
+crypto.subtle.deriveBits = (algorithm, key, length) => {
+  if (algorithm?.name === "PBKDF2" && Number(algorithm.iterations) > 100000) {
+    const error = new Error(`Pbkdf2 failed: iteration counts above 100000 are not supported (requested ${algorithm.iterations})`);
+    error.name = "NotSupportedError";
+    throw error;
+  }
+  return originalDeriveBits(algorithm, key, length);
+};
+
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0002_admin_accounts.sql", import.meta.url), "utf8"));
@@ -52,6 +64,7 @@ assert.equal(r.status, 201); assert.equal(r.data.username, "admin@example.com");
 let adminSession = r.data.sessionToken;
 const storedAdmin = sqlite.prepare("SELECT * FROM admin_accounts WHERE username_norm='admin@example.com'").get();
 assert.ok(storedAdmin.password_hash); assert.ok(storedAdmin.password_salt);
+assert.equal(storedAdmin.password_iterations, 100000);
 assert.equal(JSON.stringify(storedAdmin).includes("correct horse battery"), false);
 r = await call("/api/admin/setup", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ username: "second", password: "another strong password" }) });
 assert.equal(r.status, 409);

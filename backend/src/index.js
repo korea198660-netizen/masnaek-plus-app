@@ -66,7 +66,10 @@ async function providerAuth(request, env) {
   if (!row) throw new HttpError(401, "جلسة المزود مو صالحة");
   return row;
 }
-const ADMIN_PASSWORD_ITERATIONS = 120000;
+// Cloudflare Workers Web Crypto يرفض PBKDF2 بأكثر من 100000 تكرار ويرمي
+// NotSupportedError في الإنتاج، بينما Node المحلي يقبله. لا ترفع هالرقم.
+const ADMIN_PASSWORD_ITERATIONS = 100000;
+const ADMIN_PASSWORD_MAX_ITERATIONS = 100000;
 const ADMIN_SESSION_HOURS = 12;
 function bytesToHex(bytes) {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -109,6 +112,13 @@ function validateAdminCredentials(username, password) {
   }
 }
 async function hashAdminPassword(password, saltHex = bytesToHex(crypto.getRandomValues(new Uint8Array(16))), iterations = ADMIN_PASSWORD_ITERATIONS) {
+  const safeIterations = Number(iterations);
+  if (!Number.isInteger(safeIterations) || safeIterations < 50000 || safeIterations > ADMIN_PASSWORD_MAX_ITERATIONS) {
+    const error = new Error("Admin password PBKDF2 iterations are outside the Cloudflare Workers supported range");
+    error.code = "ADMIN_PASSWORD_HASH_UNSUPPORTED";
+    throw error;
+  }
+  iterations = safeIterations;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(password)), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
     { name: "PBKDF2", hash: "SHA-256", salt: hexToBytes(saltHex), iterations },
@@ -123,6 +133,7 @@ async function verifyAdminPassword(password, account) {
     await hashAdminPassword(password || "invalid-password", "00".repeat(16), ADMIN_PASSWORD_ITERATIONS);
     return false;
   }
+  if (Number(account.password_iterations) > ADMIN_PASSWORD_MAX_ITERATIONS) return false;
   const candidate = await hashAdminPassword(password, account.password_salt, Number(account.password_iterations));
   return timingSafeEqual(candidate.hash, account.password_hash);
 }
@@ -193,8 +204,10 @@ async function inviteProviders(env, requestRow) {
   return (providers.results || []).map((p) => p.id);
 }
 async function logAdmin(env, action, entityType = "", entityId = "", details = "") {
-  await env.DB.prepare("INSERT INTO admin_actions(id,action,entity_type,entity_id,details) VALUES (?,?,?,?,?)")
-    .bind(crypto.randomUUID(), action, entityType, entityId, clean(details, 500)).run();
+  try {
+    await env.DB.prepare("INSERT INTO admin_actions(id,action,entity_type,entity_id,details) VALUES (?,?,?,?,?)")
+      .bind(crypto.randomUUID(), action, entityType, entityId, clean(details, 500)).run();
+  } catch { /* سجل التدقيق ما يكسر إنشاء الحساب أو الدخول بعد نجاح العملية الأساسية */ }
 }
 async function notify(env, recipientType, recipientId, eventType, title, body = "", requestId = null) {
   try {
@@ -566,12 +579,14 @@ export default {
         return json({ ok: true, ticket: { id, status: "جديدة" } }, 201, origin);
       }
       if (request.method === "GET" && path === "/api/admin/auth/status") {
-        let setupRequired = true;
-        let account = null;
+        let setupRequired;
         try {
           setupRequired = (await adminAccountCount(env)) === 0;
-          account = await adminSessionAuth(request, env);
-        } catch { setupRequired = true; }
+        } catch {
+          throw new HttpError(503, "جداول حساب الإدارة مو جاهزة بقاعدة البيانات، طبّق ترحيل حسابات الإدارة ثم حاول مرة ثانية");
+        }
+        let account = null;
+        try { account = await adminSessionAuth(request, env); } catch { account = null; }
         return json({ ok: true, setupRequired, authenticated: !!account, username: account?.username || null }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/admin/setup") {
@@ -884,7 +899,15 @@ export default {
             .bind(crypto.randomUUID(), path, request.method, clean(error?.message || "error", 500)).run();
         } catch { /* قبل migration 0003 */ }
       }
-      return json({ ok: false, error: status === 500 ? "صار خطأ بالخادم" : error.message }, status, origin);
+      const hashUnsupported = error?.code === "ADMIN_PASSWORD_HASH_UNSUPPORTED" ||
+        /pbkdf2|iteration counts above 100000/i.test(String(error?.message || ""));
+      return json({
+        ok: false,
+        error: hashUnsupported
+          ? "تعذر تجهيز كلمة سر الإدارة على الخادم، حدّث نسخة الخادم وحاول مرة ثانية"
+          : status === 500 ? "صار خطأ بالخادم، حاول مرة ثانية وإذا تكرر تواصل مع الدعم" : error.message,
+        errorCode: hashUnsupported ? "ADMIN_PASSWORD_HASH_UNSUPPORTED" : status === 500 ? "SERVER_ERROR" : "REQUEST_ERROR",
+      }, status, origin);
     }
   },
 };

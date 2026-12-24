@@ -417,18 +417,32 @@ async function api(path,options={}){
 }
 async function apiInner(path,options={}){
   const headers={"content-type":"application/json",...(options.headers||{})};
-  if(customerToken)headers.authorization="Bearer "+customerToken;
-  if(providerToken)headers["x-provider-token"]=providerToken;
-  if(adminSession)headers["x-admin-session"]=adminSession;
-  const res=await fetch(API_BASE+path,{...options,headers});
+  const adminAuthPath=["/api/admin/setup","/api/admin/login","/api/admin/auth/status"].includes(path);
+  if(customerToken&&!adminAuthPath)headers.authorization="Bearer "+customerToken;
+  if(providerToken&&!adminAuthPath)headers["x-provider-token"]=providerToken;
+  if(adminSession&&path!=="/api/admin/setup"&&path!=="/api/admin/login")headers["x-admin-session"]=adminSession;
+  let res;
+  try{res=await fetch(API_BASE+path,{...options,headers})}
+  catch(e){const err=new Error("ما قدرنا نوصل للخادم، تأكد من الاتصال وحاول مرة ثانية");err.code="NETWORK_ERROR";throw err}
   const data=await res.json().catch(()=>({}));
-  if(!res.ok)throw new Error(data.error||"ما قدرنا نتصل بقاعدة البيانات");
+  if(!res.ok){
+    const err=new Error(data.error||("صار خطأ بالخادم ("+res.status+")، حاول مرة ثانية"));
+    err.status=res.status;err.code=data.errorCode||"";
+    throw err;
+  }
   return data;
 }
 async function refreshRemote(){
   if(!API_MODE){document.getElementById("dbStatus").textContent="وضع تجربة على هالجهاز بس: قاعدة البيانات المشتركة ما ارتبطت للحين";return}
   try{
-    const data=await api("/api/bootstrap");
+    let data;
+    try{data=await api("/api/bootstrap")}
+    catch(e){
+      if(e.status!==401||(!customerToken&&!providerToken))throw e;
+      customerToken="";providerToken="";
+      localStorage.removeItem("masnaek-customer-token");localStorage.removeItem("masnaek-provider-token");
+      data=await api("/api/bootstrap");
+    }
     db.settings.maxProviders=data.maxProviders||6;
     db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[]}));
     db.quotes=[];
@@ -971,6 +985,9 @@ const EN={
 "جارٍ التأكد من اتصال قاعدة البيانات…":"Checking database connection…",
 "قاعدة البيانات المشتركة متصلة":"Shared database connected",
 "ما قدرنا نتصل بقاعدة البيانات المشتركة":"Could not connect to the shared database",
+"ما قدرنا نوصل للخادم، تأكد من الاتصال وحاول مرة ثانية":"Could not reach the server. Check your connection and try again",
+"تعذر تجهيز كلمة سر الإدارة على الخادم، حدّث نسخة الخادم وحاول مرة ثانية":"The server could not prepare the admin password. Update the server version and try again",
+"صار خطأ بالخادم، حاول مرة ثانية وإذا تكرر تواصل مع الدعم":"A server error occurred. Try again, and contact support if it repeats",
 "وضع تجربة على هالجهاز بس: قاعدة البيانات المشتركة ما ارتبطت للحين":"Local trial mode: shared database is not connected yet",
 "اطلب خدمتك":"Request a service",
 "اكتب طلبك وراح يوصّل لمزودين معتمدين بنفس التخصص، وكل واحد يقدّم عرضه بدون ما يشوف بياناتك أو عروض غيره. قارن بينهم واختر الأنسب لك.":"Describe your request and approved providers in the same trade will send blind quotes without seeing your details or each other's offers. Compare and choose the best.",
