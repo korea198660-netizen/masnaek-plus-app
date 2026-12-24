@@ -6,6 +6,17 @@
 <title>مصنعك بلس | تطبيق طلبات التصنيع والصيانة</title>
 <meta name="description" content="مصنعك بلس منصة سعودية في الرياض تربط العملاء بالمصانع والورش والفنيين لخدمات التصنيع والصيانة والتوريد.">
 <meta name="theme-color" content="#0b2e35">
+<link rel="canonical" href="https://korea198660-netizen.github.io/masnaek-plus-app/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_SA">
+<meta property="og:site_name" content="مصنعك بلس">
+<meta property="og:title" content="مصنعك بلس | اطلب مرة وقارن عروضاً أعمى">
+<meta property="og:description" content="اطلب تصنيعاً أو صيانة أو توريداً في الرياض، واستقبل عروضاً أعمى من مزودين معتمدين دون كشف بياناتك قبل الاختيار.">
+<meta property="og:url" content="https://korea198660-netizen.github.io/masnaek-plus-app/">
+<meta property="og:image" content="https://korea198660-netizen.github.io/masnaek-plus-app/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<meta name="robots" content="index,follow">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"مصنعك بلس","applicationCategory":"BusinessApplication","operatingSystem":"Web","url":"https://korea198660-netizen.github.io/masnaek-plus-app/","inLanguage":["ar","en"],"telephone":"+966507732879","email":"info@masnaekplus.com","areaServed":"Riyadh"}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.svg">
@@ -58,19 +69,43 @@ footer a{color:var(--brand)}
 .coupon{border:1px dashed var(--accent);border-radius:12px;padding:12px;margin-bottom:10px;background:#fffaf0}
 .coupon b{letter-spacing:.5px}
 .refcode{font-size:20px;font-weight:800;letter-spacing:1px;text-align:center;background:#eef3f4;border-radius:12px;padding:12px}
+.hero{background:linear-gradient(135deg,#0b2e35,#14505c);color:#fff;border:0}
+.hero h2{font-size:23px;line-height:1.45}.hero .muted{color:#d7e6e9}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.step{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px;font-size:13px;line-height:1.6}
+.step b{display:block;color:var(--accent);font-size:18px}
+.trust{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.trust span{background:#fff;color:var(--brand);border-radius:99px;padding:6px 11px;font-size:12px;font-weight:700}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button,input,select,textarea,a{min-height:44px}
+@media(max-width:560px){.steps{grid-template-columns:1fr}.row{flex-direction:column}.quote{align-items:flex-start;flex-direction:column}header h1{font-size:21px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header>
   <button class="langbtn" id="langBtn" type="button">English</button><h1>مصنعك بلس<span class="badge">نسخة تجريبية</span></h1>
   <p>منصة سعودية في الرياض تربط العملاء بالمصانع والورش والفنيين — حديد، ألومنيوم، خشب، زجاج، ستانلس ستيل.</p>
-  <p id="dbStatus" style="font-weight:700">جارٍ فحص اتصال قاعدة البيانات…</p>
+  <p id="dbStatus" style="font-weight:700" role="status" aria-live="polite">جارٍ فحص اتصال قاعدة البيانات…</p>
 </header>
 
 <main>
   <!-- ===== العميل ===== -->
   <section id="view-customer">
-    <div class="card">
+    <div class="card hero">
+      <h2>اطلب مرة واحدة… وقارن عروضاً أعمى من مزودين معتمدين</h2>
+      <p class="muted">بدل اللف على الورش: اكتب طلبك في دقيقة، واستقبل السعر والمدة والضمان، واختر الأنسب. بياناتك لا تظهر لأي مزود قبل اختيارك.</p>
+      <div class="steps">
+        <div class="step"><b>1</b>اكتب الطلب والمقاسات والحي</div>
+        <div class="step"><b>2</b>استقبل عروضاً أعمى وقارنها</div>
+        <div class="step"><b>3</b>اختر العرض وتظهر بيانات المزود</div>
+      </div>
+      <div class="row">
+        <button class="btn accent" id="heroOrder" type="button">ابدأ طلبك الآن</button>
+        <button class="btn ghost" id="heroProvider" type="button">أنا مزود خدمة</button>
+      </div>
+      <div class="trust"><span>حتى 6 مزودين لكل طلب</span><span>خصوصية قبل الاختيار</span><span>مزودون باعتماد الإدارة</span><span>دعم واتساب</span></div>
+    </div>
+    <div class="card" id="orderCard">
       <h2>اطلب خدمة</h2>
       <p class="muted">اكتب طلبك وسيصل إلى مزودين معتمدين في نفس التخصص يقدمون عروض أسعار أعمى، دون أن يروا بياناتك أو عروض بعضهم. تقارن وتختار الأنسب.</p>
       <label>نوع الطلب</label>
@@ -87,22 +122,22 @@ footer a{color:var(--brand)}
         <button class="chip" data-v="زجاج">زجاج</button>
         <button class="chip" data-v="ستانلس ستيل">ستانلس ستيل</button>
       </div>
-      <label>وصف الطلب</label>
-      <textarea id="reqDesc" placeholder="مثال: باب حديد خارجي مع دهان حراري"></textarea>
+      <label for="reqDesc">وصف الطلب *</label>
+      <textarea id="reqDesc" required aria-describedby="reqHelp" placeholder="مثال: باب حديد خارجي مع دهان حراري"></textarea>
       <div class="row">
-        <div><label>المقاسات</label><input id="reqSize" placeholder="مثال: 120×220 سم"></div>
-        <div><label>الحي</label><select id="reqDistrictSel"></select><input id="reqDistrictOther" class="hidden" placeholder="اكتب اسم الحي"><a class="maplink" id="reqMap" href="https://www.google.com/maps/search/?api=1&query=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6" target="_blank" rel="noopener">عرض الحي على الخريطة</a></div>
+        <div><label for="reqSize">المقاسات</label><input id="reqSize" autocomplete="off" placeholder="مثال: 120×220 سم"></div>
+        <div><label for="reqDistrictSel">الحي</label><select id="reqDistrictSel"></select><input id="reqDistrictOther" class="hidden" placeholder="اكتب اسم الحي"><a class="maplink" id="reqMap" href="https://www.google.com/maps/search/?api=1&query=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6" target="_blank" rel="noopener">عرض الحي على الخريطة</a></div>
       </div>
       <div class="row">
-        <div><label>اسمك</label><input id="reqName" placeholder="الاسم"></div>
-        <div><label>رقم الجوال</label><input id="reqPhone" inputmode="tel" placeholder="05xxxxxxxx"></div>
+        <div><label for="reqName">اسمك *</label><input id="reqName" autocomplete="name" placeholder="الاسم"></div>
+        <div><label for="reqPhone">رقم الجوال *</label><input id="reqPhone" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
       </div>
-      <label>كوبون (اختياري)</label>
+      <label for="reqCoupon">كوبون (اختياري)</label>
       <div class="row"><input id="reqCoupon" placeholder="مثال: MASNAEK-FIRST" style="text-transform:uppercase"><button class="btn ghost" id="checkCoupon" type="button">تحقق من الكوبون</button></div>
       <p class="muted" id="couponMsg"></p>
-      <label>صورة (اختياري)</label>
+      <label for="reqPhoto">صورة (اختياري)</label>
       <input type="file" id="reqPhoto" accept="image/*">
-      <p class="muted">بياناتك لا تظهر للمزودين قبل أن تختار عرضاً.</p>
+      <p class="muted" id="reqHelp">بياناتك لا تظهر للمزودين قبل أن تختار عرضاً. كلما كان الوصف والمقاسات أوضح، كانت العروض أدق.</p>
       <button class="btn accent block" id="sendReq">إرسال الطلب واستقبال العروض</button>
     </div>
     <div class="card" id="couponsCard">
@@ -119,7 +154,7 @@ footer a{color:var(--brand)}
     </div>
     <div class="card">
       <h2>طلباتي</h2>
-      <div id="myRequests"><p class="muted">لا توجد طلبات بعد. جرّب إرسال طلبك الأول.</p></div>
+      <div id="myRequests"><p class="muted">لا توجد طلبات بعد. ابدأ بطلب واحد واضح وستظهر عروضه هنا.</p></div>
     </div>
   </section>
 
@@ -128,16 +163,16 @@ footer a{color:var(--brand)}
     <div class="card offer">
       <h2>انضم كمزود خدمة</h2>
       <p class="muted">أول شهر مجاناً، فقط عمولة 5% من المبيعات. بعد الشهر الأول: باقة اشتراك 3 شهور بـ2,500 و3% من المبيعات. جرّب الأول وشوف النتيجة بنفسك، وبعدها قرر الاستمرار.</p>
-      <label>اسم الورشة / المصنع</label><input id="provName" placeholder="اسم المنشأة">
-      <label>التخصص</label>
+      <label for="provName">اسم الورشة / المصنع *</label><input id="provName" autocomplete="organization" placeholder="اسم المنشأة">
+      <label for="provCat">التخصص</label>
       <select id="provCat"><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select>
       <div class="row">
-        <div><label>رقم التواصل</label><input id="provPhone" inputmode="tel" placeholder="05xxxxxxxx"></div>
-        <div><label>الحي / المنطقة</label><select id="provDistrictSel"></select><input id="provDistrictOther" class="hidden" placeholder="اكتب اسم الحي"><a class="maplink" id="provMap" href="https://www.google.com/maps/search/?api=1&query=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6" target="_blank" rel="noopener">عرض الحي على الخريطة</a></div>
+        <div><label for="provPhone">رقم التواصل *</label><input id="provPhone" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
+        <div><label for="provDistrictSel">الحي / المنطقة</label><select id="provDistrictSel"></select><input id="provDistrictOther" class="hidden" placeholder="اكتب اسم الحي"><a class="maplink" id="provMap" href="https://www.google.com/maps/search/?api=1&query=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6" target="_blank" rel="noopener">عرض الحي على الخريطة</a></div>
       </div>
       <p></p>
       <button class="btn block" id="joinProv">تسجيل المزود</button>
-      <p class="muted">يُعتمد المزود من الإدارة قبل أن تصله الطلبات.</p>
+      <p class="muted">يُعتمد المزود من الإدارة قبل أن تصله الطلبات. الطلب يصلك بوصفه وحيّه فقط، وسعرك لا يراه المنافسون، وفرصتك أوضح لأن كل طلب يذهب لعدد محدود من المزودين.</p>
     </div>
     <div class="card">
       <h2>طلبات متاحة للتسعير الأعمى</h2>
@@ -244,13 +279,13 @@ footer a{color:var(--brand)}
   </div>
 </footer>
 
-<nav>
+<nav aria-label="التنقل الرئيسي">
   <button data-view="customer" class="on">العميل</button>
   <button class="fab" id="fab">اطلب الآن</button>
   <button data-view="provider">مزود خدمة</button>
   <button data-view="admin">الإدارة</button>
 </nav>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="config.js"></script>
 <script>
@@ -325,6 +360,8 @@ function show(view){
 }
 document.querySelectorAll("nav button[data-view]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view)));
 document.getElementById("fab").addEventListener("click",()=>{show("customer");document.getElementById("reqDesc").focus()});
+document.getElementById("heroOrder").addEventListener("click",()=>{document.getElementById("orderCard").scrollIntoView({behavior:"smooth"});document.getElementById("reqDesc").focus()});
+document.getElementById("heroProvider").addEventListener("click",()=>show("provider"));
 
 /* إرسال طلب */
 let photoData="";
@@ -548,7 +585,7 @@ function reqCard(r,forCustomer){
 }
 function render(){
   document.getElementById("myRequests").innerHTML=
-    db.requests.length?db.requests.map(r=>reqCard(r,true)).join(""):'<p class="muted">لا توجد طلبات بعد. جرّب إرسال طلبك الأول.</p>';
+    db.requests.length?db.requests.map(r=>reqCard(r,true)).join(""):'<p class="muted">لا توجد طلبات بعد. ابدأ بطلب واحد واضح وستظهر عروضه هنا.</p>';
   const approved=db.providers.filter(p=>p.approved);
   document.getElementById("asProvider").innerHTML=
     approved.length?approved.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.cat)+(p.demo?" (تجريبي)":"")+'</option>').join("")
@@ -561,13 +598,13 @@ function render(){
       '<input id="q-days-'+r.id+'" placeholder="مدة التنفيذ">'+
       '<input id="q-war-'+r.id+'" placeholder="الضمان"></div><p></p>'+
       ((r.myQuote?'<p class="muted">قدمت عرضاً بسعر '+r.myQuote.price.toLocaleString("ar-SA")+'</p>':'<button class="btn small block" onclick="submitQuote(\''+r.id+'\')">تقديم عرض أعمى</button>'))+'</div>').join("")
-               :'<p class="muted">لا توجد طلبات مفتوحة حالياً.</p>';
+               :'<p class="muted">لا توجد طلبات مفتوحة حالياً. بعد اعتمادك ستظهر هنا الطلبات المطابقة لتخصصك.</p>';
   document.getElementById("providerList").innerHTML=
     db.providers.length?db.providers.map(p=>'<div class="item"><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span> '+
       (p.approved?'<span class="tag done">معتمد</span>':'<span class="tag wait">بانتظار الاعتماد</span>')+
       (p.demo?' <span class="tag demo">تجريبي</span>':"")+
       '<div class="muted">'+esc(p.district||"")+'</div></div>').join("")
-                       :'<p class="muted">لا يوجد مزودون مسجلون بعد.</p>';
+                       :'<p class="muted">لا يوجد مزودون مسجلون بعد. كن أول مزود معتمد في تخصصك.</p>';
   const adminProviders=API_MODE?(db.adminProviders||[]):db.providers;
   document.getElementById("adminProviders").innerHTML=
     adminProviders.length?adminProviders.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span>'+
@@ -683,7 +720,7 @@ const EN={
 "شارك رابطك مع أصحابك، وسيُحفظ كود إحالتك مع طلبهم الأول.":"Share your link with friends; your referral code will be saved with their first request.",
 "نسخ رابط الإحالة":"Copy referral link","مشاركة واتساب":"Share on WhatsApp",
 "كود إحالة صديق (إن وجد)":"Friend's referral code (if any)",
-"طلباتي":"My requests","لا توجد طلبات بعد. جرّب إرسال طلبك الأول.":"No requests yet. Send your first request.",
+"طلباتي":"My requests","لا توجد طلبات بعد. ابدأ بطلب واحد واضح وستظهر عروضه هنا.":"No requests yet. Send your first request.",
 "انضم كمزود خدمة":"Join as a service provider",
 "أول شهر مجاناً، فقط عمولة 5% من المبيعات. بعد الشهر الأول: باقة اشتراك 3 شهور بـ2,500 و3% من المبيعات. جرّب الأول وشوف النتيجة بنفسك، وبعدها قرر الاستمرار.":"First month free, only 5% commission on sales. After the first month: a 3-month package for 2,500 plus 3% of sales. Try first, see the results, then decide.",
 "اسم الورشة / المصنع":"Workshop / factory name","رقم التواصل":"Contact number","الحي / المنطقة":"District / area",
@@ -717,13 +754,23 @@ const EN={
 "المقاسات:":"Dimensions:","بانتظار عروض المزودين…":"Waiting for provider quotes…",
 "مدة التنفيذ:":"Duration:","الضمان:":"Warranty:","تم الاختيار":"Chosen","اختيار هذا العرض":"Choose this quote",
 "قيّم التنفيذ بعد الانتهاء":"Rate the work when done","عدد العروض:":"Quotes:","المدعوون:":"Invited:","العميل:":"Customer:",
-"تقديم عرض أعمى":"Submit blind quote","لا توجد طلبات مفتوحة حالياً.":"No open requests right now.",
+"تقديم عرض أعمى":"Submit blind quote","لا توجد طلبات مفتوحة حالياً. بعد اعتمادك ستظهر هنا الطلبات المطابقة لتخصصك.":"No open requests right now.",
 "لا يوجد مزود معتمد بعد":"No approved provider yet","معتمد":"Approved","بانتظار الاعتماد":"Pending approval",
-"لا يوجد مزودون مسجلون بعد.":"No registered providers yet.","إيقاف":"Suspend","اعتماد":"Approve",
+"لا يوجد مزودون مسجلون بعد. كن أول مزود معتمد في تخصصك.":"No registered providers yet.","إيقاف":"Suspend","اعتماد":"Approve",
 "سجّل دخول الإدارة لعرض المزودين واعتمادهم.":"Sign in to admin to view and approve providers.",
 "لا يوجد مزودون بعد.":"No providers yet.","سجّل دخول الإدارة لعرض كل الطلبات.":"Sign in to admin to view all requests.",
 "لا توجد طلبات بعد.":"No requests yet.",
-"الطلبات والعروض محفوظة في قاعدة بيانات مشتركة وتصل بين الأجهزة. البيانات التجريبية موسومة ويمكن حذفها من الإدارة.":"Requests and quotes are stored in a shared database across devices. Demo data is marked and can be deleted by admin."
+"الطلبات والعروض محفوظة في قاعدة بيانات مشتركة وتصل بين الأجهزة. البيانات التجريبية موسومة ويمكن حذفها من الإدارة.":"Requests and quotes are stored in a shared database across devices. Demo data is marked and can be deleted by admin.",
+"اطلب مرة واحدة… وقارن عروضاً أعمى من مزودين معتمدين":"Request once… compare blind quotes from approved providers",
+"بدل اللف على الورش: اكتب طلبك في دقيقة، واستقبل السعر والمدة والضمان، واختر الأنسب. بياناتك لا تظهر لأي مزود قبل اختيارك.":"Skip visiting workshops: describe your request in a minute, receive price, duration and warranty, and choose the best. Your details stay hidden until you choose.",
+"اكتب الطلب والمقاسات والحي":"Describe the request, dimensions and district","استقبل عروضاً أعمى وقارنها":"Receive and compare blind quotes","اختر العرض وتظهر بيانات المزود":"Choose a quote to reveal the provider",
+"ابدأ طلبك الآن":"Start your request","أنا مزود خدمة":"I am a provider","حتى 6 مزودين لكل طلب":"Up to 6 providers per request","خصوصية قبل الاختيار":"Privacy before choosing","مزودون باعتماد الإدارة":"Admin-approved providers","دعم واتساب":"WhatsApp support",
+"وصف الطلب *":"Request description *","اسمك *":"Your name *","رقم الجوال *":"Mobile number *","اسم الورشة / المصنع *":"Workshop / factory name *","رقم التواصل *":"Contact number *",
+"بياناتك لا تظهر للمزودين قبل أن تختار عرضاً. كلما كان الوصف والمقاسات أوضح، كانت العروض أدق.":"Your details are hidden from providers until you choose a quote. Clearer descriptions and dimensions mean more accurate quotes.",
+"يُعتمد المزود من الإدارة قبل أن تصله الطلبات. الطلب يصلك بوصفه وحيّه فقط، وسعرك لا يراه المنافسون، وفرصتك أوضح لأن كل طلب يذهب لعدد محدود من المزودين.":"Providers are approved by admin before receiving requests. You see only the request description and district, competitors cannot see your price, and each request goes to a limited number of providers.",
+"لا توجد طلبات بعد. ابدأ بطلب واحد واضح وستظهر عروضه هنا.":"No requests yet. Start with one clear request and its quotes will appear here.",
+"لا توجد طلبات مفتوحة حالياً. بعد اعتمادك ستظهر هنا الطلبات المطابقة لتخصصك.":"No open requests right now. After approval, requests matching your trade will appear here.",
+"لا يوجد مزودون مسجلون بعد. كن أول مزود معتمد في تخصصك.":"No providers registered yet. Be the first approved provider in your trade."
 };
 const PH={"مثال: باب حديد خارجي مع دهان حراري":"e.g. External iron door with heat paint","مثال: 120×220 سم":"e.g. 120×220 cm","الاسم":"Name","اسم المنشأة":"Business name","كلمة السر":"Password","كلمة سر قوية":"Strong password","أعد كلمة السر":"Repeat password","رمز الإعداد":"Setup code","كلمة السر الحالية":"Current password","كلمة سر جديدة":"New password","أعد كلمة السر الجديدة":"Repeat new password","اكتب اسم الحي":"Type the district name"};
 const origText=new WeakMap();

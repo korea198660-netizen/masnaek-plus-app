@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://korea198660-netizen.github.io/masnaek-plus-app/sitemap.xml

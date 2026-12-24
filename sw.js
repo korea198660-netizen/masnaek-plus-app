@@ -1,4 +1,4 @@
-const CACHE = "masnaek-plus-v4";
+const CACHE = "masnaek-plus-v5";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./config.js"];
 
 self.addEventListener("install", (event) => {
