@@ -127,6 +127,10 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
 .adlabel{background:var(--accent);color:#231600;border-radius:99px;padding:3px 11px;font-size:12px;font-weight:800}
 .sla{font-weight:800;color:#8a5a00}.danger-text{color:var(--danger);font-weight:800}
 .chatbox{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:#fbfdfe}
+.maintenance-box{border:2px solid var(--accent);background:linear-gradient(135deg,#fffaf0,#fff);border-radius:16px;padding:14px;margin:12px 0}
+.maintenance-box label{margin-top:0;font-size:15px;color:var(--brand)}
+.maintenance-box .chip{flex:1;text-align:center;font-size:15px}
+.maintenance-fee{font-weight:700;color:var(--brand);background:#eef3f4;border-radius:12px;padding:10px 12px;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -159,7 +163,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
         <button class="btn ghost" id="heroProvider" type="button">أنا مزود خدمة</button>
       </div>
       <div class="cats" aria-label="التخصصات"><span>حديد</span><span>ألومنيوم</span><span>خشب</span><span>زجاج</span><span>ستانلس ستيل</span></div>
-      <div class="trust"><span>لين 6 مزودين لكل طلب</span><span>بياناتك مخفية لين تختار</span><span>مزودين معتمدين من الإدارة</span><span>دعم على واتساب</span></div>
+      <div class="trust"><span>لين 12 مزوداً لكل طلب</span><span>بياناتك مخفية لين تختار</span><span>مزودين معتمدين من الإدارة</span><span>دعم على واتساب</span></div>
     </div>
     <div id="homeAds" aria-label="إعلانات"></div>
     <div class="card hidden" id="customerAccountBar"><b>حسابك كعميل</b><p class="muted" id="customerAccountText"></p><button class="btn ghost" id="customerLogout" type="button">سجّل خروج العميل من هالجهاز</button></div>
@@ -172,6 +176,14 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
         <button type="button" class="chip" aria-pressed="false" data-v="صيانة">صيانة</button>
         <button type="button" class="chip" aria-pressed="false" data-v="توريد">توريد</button>
       </div>
+      <div id="maintenanceUrgencyBox" class="maintenance-box hidden" aria-hidden="true">
+        <label id="reqUrgencyLabel">نوع الصيانة — اختر عادية أو طارئة</label>
+        <div class="chips" id="reqUrgency" role="group" aria-labelledby="reqUrgencyLabel">
+          <button type="button" class="chip on" aria-pressed="true" data-v="عادي">عادية</button>
+          <button type="button" class="chip" aria-pressed="false" data-v="طارئ">طارئة</button>
+        </div>
+        <p class="muted maintenance-fee" id="maintenanceFeeNote" role="status" aria-live="polite">جارٍ تحميل رسوم الزيارة وهدف الرد…</p>
+      </div>
       <label id="reqCatLabel">التخصص</label>
       <div class="chips" id="reqCat" role="group" aria-labelledby="reqCatLabel">
         <button type="button" class="chip on" aria-pressed="true" data-v="حديد">حديد</button>
@@ -179,14 +191,6 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
         <button type="button" class="chip" aria-pressed="false" data-v="خشب">خشب</button>
         <button type="button" class="chip" aria-pressed="false" data-v="زجاج">زجاج</button>
         <button type="button" class="chip" aria-pressed="false" data-v="ستانلس ستيل">ستانلس ستيل</button>
-      </div>
-      <div id="maintenanceUrgencyBox" class="hidden">
-        <label id="reqUrgencyLabel">نوع الصيانة</label>
-        <div class="chips" id="reqUrgency" role="group" aria-labelledby="reqUrgencyLabel">
-          <button type="button" class="chip on" aria-pressed="true" data-v="عادي">صيانة عادية</button>
-          <button type="button" class="chip" aria-pressed="false" data-v="طارئ">صيانة طارئة</button>
-        </div>
-        <p class="muted" id="maintenanceFeeNote">الدفع للمزود مباشرة، وعمولة المنصة على المزود بفاتورة.</p>
       </div>
       <div id="categoryAds" aria-label="رعاية وإعلانات التخصص"></div>
       <label for="reqDesc">وش طلبك؟ *</label>
@@ -656,18 +660,30 @@ function chips(id){const el=document.getElementById(id);el.addEventListener("cli
 const getType=chips("reqType"),getCat=chips("reqCat"),getUrgency=chips("reqUrgency");
 function refreshMaintenanceBox(){
   const isMaintenance=getType()==="صيانة";
-  document.getElementById("maintenanceUrgencyBox").classList.toggle("hidden",!isMaintenance);
-  const ms=db.maintenanceSettings;
-  if(isMaintenance&&ms){
-    const fee=getUrgency()==="طارئ"?ms.emergencyVisitFeeAmount:ms.visitFeeAmount;
-    document.getElementById("maintenanceFeeNote").textContent=ms.visitFeeEnabled&&fee>0
-      ?("رسوم الزيارة والكشف "+money(fee)+" تدفعها للمزود مباشرة"+(ms.deductVisitFeeOnCompletion?" وتُخصم من قيمة الشغل إذا نفذته معه":"")+". هدف أول رد للطارئ "+ms.emergencySlaMinutes+" دقيقة. عمولة المنصة على المزود بفاتورة.")
-      :"الدفع للمزود مباشرة، وعمولة المنصة على المزود بفاتورة. ما فيه رسوم زيارة مفعّلة الحين.";
+  const box=document.getElementById("maintenanceUrgencyBox");
+  box.classList.toggle("hidden",!isMaintenance);
+  box.setAttribute("aria-hidden",String(!isMaintenance));
+  if(isMaintenance){
+    const ms=db.maintenanceSettings;
+    const note=document.getElementById("maintenanceFeeNote");
+    if(!ms){
+      note.textContent="اختر عادية أو طارئة، وجارٍ تحميل رسوم الزيارة وهدف الرد من الإعدادات…";
+    }else if(ms.visitFeeEnabled){
+      const selectedEmergency=getUrgency()==="طارئ";
+      const selectedFee=selectedEmergency?ms.emergencyVisitFeeAmount:ms.visitFeeAmount;
+      note.textContent="رسوم الزيارة والكشف: العادية "+money(ms.visitFeeAmount)+"، والطارئة "+money(ms.emergencyVisitFeeAmount)+
+        ". اختيارك الحين: "+(selectedEmergency?"طارئة":"عادية")+" برسوم "+money(selectedFee)+" تدفعها للمزود مباشرة"+
+        (ms.deductVisitFeeOnCompletion?"، وتُخصم من قيمة الشغل إذا نفذته معه":"، وما تُخصم من قيمة الشغل")+
+        ". هدف أول رد للطارئ "+ms.emergencySlaMinutes+" دقيقة. عمولة المنصة على المزود بفاتورة.";
+    }else{
+      note.textContent="اختر عادية أو طارئة. ما فيه رسوم زيارة مفعّلة الحين، وهدف أول رد للطارئ "+ms.emergencySlaMinutes+" دقيقة. الدفع للمزود مباشرة، وعمولة المنصة على المزود بفاتورة.";
+    }
   }
   renderAds();
 }
-document.getElementById("reqType").addEventListener("click",()=>setTimeout(refreshMaintenanceBox,0));
-document.getElementById("reqUrgency").addEventListener("click",()=>setTimeout(refreshMaintenanceBox,0));
+// معالجات chips مسجلة قبل هذي المعالجات، فالاختيار يتحدث أولاً ثم يظهر الصندوق مباشرة بدون تأخير.
+document.getElementById("reqType").addEventListener("click",refreshMaintenanceBox);
+document.getElementById("reqUrgency").addEventListener("click",refreshMaintenanceBox);
 document.getElementById("reqCat").addEventListener("click",()=>setTimeout(renderAds,0));
 
 /* التنقل */
@@ -721,7 +737,7 @@ document.getElementById("sendReq").addEventListener("click",async()=>{
   const name=document.getElementById("reqName").value.trim();
   const phone=document.getElementById("reqPhone").value.trim();
   if(!desc){toast("اكتب وش طلبك أولاً");return} if(!name){toast("اكتب اسمك");return} if(!validSaudiPhone(phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return}
-  const req={id:"MP-"+(++db.seq),type:getType(),cat:getCat(),desc:desc+couponSuffix(),coupon:appliedCoupon(),referral:referredByCode(),
+  const req={id:"MP-"+(++db.seq),type:getType(),maintenanceUrgency:getType()==="صيانة"?getUrgency():"عادي",cat:getCat(),desc:desc+couponSuffix(),coupon:appliedCoupon(),referral:referredByCode(),
     size:document.getElementById("reqSize").value.trim(),
     district:getDistrict("req"),
     name:document.getElementById("reqName").value.trim(),
@@ -1656,7 +1672,7 @@ const EN={
 "اطلب مرة وحدة… وقارن عروضاً عمياء من مزودين معتمدين":"Request once… compare blind quotes from approved providers",
 "ما يحتاج تلفّ على الورش: اكتب طلبك بدقيقة، وتوصلك الأسعار ومدة التنفيذ والضمان، واختر الأنسب لك. بياناتك ما تظهر لأي مزود قبل ما تختار عرضه.":"Skip visiting workshops: describe your request in a minute, receive price, duration and warranty, and choose the best. Your details stay hidden until you choose.",
 "اكتب طلبك والمقاسات والحي":"Describe the request, dimensions and district","توصلك عروض عمياء وقارن بينها":"Receive and compare blind quotes","اختر العرض وبعدها تظهر بيانات المزود":"Choose a quote to reveal the provider",
-"ابدأ طلبك الحين":"Start your request","أنا مزود خدمة":"I am a provider","لين 6 مزودين لكل طلب":"Up to 6 providers per request","بياناتك مخفية لين تختار":"Privacy before choosing","مزودين معتمدين من الإدارة":"Admin-approved providers","دعم على واتساب":"WhatsApp support",
+"ابدأ طلبك الحين":"Start your request","أنا مزود خدمة":"I am a provider","لين 12 مزوداً لكل طلب":"Up to 12 providers per request","بياناتك مخفية لين تختار":"Privacy before choosing","مزودين معتمدين من الإدارة":"Admin-approved providers","دعم على واتساب":"WhatsApp support",
 "وش طلبك؟ *":"Request description *","اسمك *":"Your name *","رقم جوالك *":"Mobile number *","اسم ورشتك / مصنعك *":"Workshop / factory name *","رقم جوالك للتواصل *":"Contact number *",
 "بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً. لا تكتب اسمك أو رقم جوالك أو روابط تواصل داخل وصف الطلب أو المقاسات. وكل ما كان الوصف والمقاسات أوضح، صارت العروض أدق.":"Your details are hidden from providers until you choose a quote. Clearer descriptions and dimensions mean more accurate quotes.",
 "ما توصلك الطلبات إلا بعد اعتماد الإدارة لك. الطلب يوصلك بوصفه وحيّه بس، وسعرك ما يشوفه المنافسون، وفرصتك أوضح لأن كل طلب يروح لعدد محدود من المزودين.":"Providers are approved by admin before receiving requests. You see only the request description and district, competitors cannot see your price, and each request goes to a limited number of providers.",
