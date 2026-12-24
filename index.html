@@ -1805,9 +1805,10 @@ function installInstructions(){
   const isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
   const isAndroid=/Android/i.test(ua);
   if(isStandaloneApp())return "<p class=\"muted\">التطبيق مثبّت عندك الحين وبيفتح باسم «مصنعك بلس». إذا ما لقيت الأيقونة، دور عليها في الشاشة الرئيسية أو قائمة التطبيقات.</p>";
-  if(isIOS)return "<p class=\"muted\"><b>على آيفون أو آيباد من سفاري:</b></p><ol><li>افتح هالصفحة في متصفح سفاري.</li><li>اضغط زر <b>مشاركة</b> أسفل الشاشة.</li><li>اختر <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>تأكد أن الاسم «مصنعك بلس» واضغط <b>إضافة</b>.</li></ol><p class=\"muted\">بيظهر الشعار والأيقونة على شاشتك الرئيسية. ما فيه نسخة متجر للحين.</p>";
-  if(isAndroid)return "<p class=\"muted\"><b>على أندرويد:</b></p><ol><li>اضغط <b>ثبّت التطبيق الحين</b> إذا ظهر لك تحت.</li><li>إذا ما ظهر، افتح قائمة المتصفح ⋮.</li><li>اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>تأكد أن الاسم «مصنعك بلس» واضغط تثبيت أو إضافة.</li></ol>";
-  return "<p class=\"muted\"><b>على الكمبيوتر:</b></p><ol><li>اضغط <b>ثبّت التطبيق الحين</b> إذا ظهر لك تحت.</li><li>إذا ما ظهر، اضغط أيقونة التثبيت في شريط عنوان المتصفح، أو افتح قائمة المتصفح واختر <b>تثبيت مصنعك بلس</b>.</li><li>بيظهر التطبيق باسمه وشعاره وتقدر تفتحه من سطح المكتب أو قائمة التطبيقات.</li></ol><p class=\"muted\">ما فيه نسخة متجر للحين؛ التثبيت من المتصفح مباشرة.</p>";
+  const ios="<p class=\"muted\"><b>على آيفون أو آيباد من سفاري:</b></p><ol><li>افتح هالصفحة في متصفح سفاري.</li><li>اضغط زر <b>مشاركة</b> أسفل الشاشة.</li><li>اختر <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>تأكد أن الاسم «مصنعك بلس» واضغط <b>إضافة</b>.</li></ol>";
+  const android="<p class=\"muted\"><b>على أندرويد:</b></p><ol><li>اضغط <b>ثبّت التطبيق الحين</b> إذا ظهر لك تحت.</li><li>إذا ما ظهر، افتح قائمة المتصفح ⋮.</li><li>اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>تأكد أن الاسم «مصنعك بلس» واضغط تثبيت أو إضافة.</li></ol>";
+  const desktop="<p class=\"muted\"><b>على الكمبيوتر:</b></p><ol><li>اضغط <b>ثبّت التطبيق الحين</b> إذا ظهر لك تحت.</li><li>إذا ما ظهر، اضغط أيقونة التثبيت في شريط عنوان المتصفح، أو افتح قائمة المتصفح واختر <b>تثبيت مصنعك بلس</b>.</li><li>بيظهر التطبيق باسمه وشعاره وتقدر تفتحه من سطح المكتب أو قائمة التطبيقات.</li></ol><p class=\"muted\">ما فيه نسخة متجر للحين؛ التثبيت من المتصفح مباشرة.</p>";
+  return (isIOS?ios+android+desktop:isAndroid?android+ios+desktop:desktop+android+ios);
 }
 function showInstallHelp(){
   installSteps.innerHTML=installInstructions();
@@ -1829,7 +1830,7 @@ window.addEventListener("appinstalled",()=>{deferred=null;installNowBtn.hidden=t
 installNowBtn.addEventListener("click",runInstallPrompt);
 document.getElementById("installHelpClose").addEventListener("click",()=>installHelp.classList.add("hidden"));
 if(isStandaloneApp()){document.getElementById("heroInstallBtn").textContent="التطبيق مثبّت عندك";document.getElementById("installBtn").textContent="التطبيق مثبّت عندك"}
-if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+if("serviceWorker" in navigator){const hadController=!!navigator.serviceWorker.controller;let swReloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadController&&!swReloaded){swReloaded=true;location.reload()}});navigator.serviceWorker.register("sw.js?v=20",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{})}
 </script>
 </body>
 </html>
