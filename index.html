@@ -122,6 +122,11 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
 input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
 @media(max-width:560px){header{padding:10px 12px}header .brandtext p:first-of-type{display:none}#dbStatus{font-size:11px}.badge{display:none}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+.adbox{border:2px solid var(--accent);background:linear-gradient(135deg,#fffaf0,#fff);border-radius:16px;padding:14px;margin:12px 0}
+.adbox img{width:100%;max-height:240px;object-fit:cover;border-radius:12px}
+.adlabel{background:var(--accent);color:#231600;border-radius:99px;padding:3px 11px;font-size:12px;font-weight:800}
+.sla{font-weight:800;color:#8a5a00}.danger-text{color:var(--danger);font-weight:800}
+.chatbox{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:#fbfdfe}
 </style>
 </head>
 <body>
@@ -156,6 +161,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <div class="cats" aria-label="التخصصات"><span>حديد</span><span>ألومنيوم</span><span>خشب</span><span>زجاج</span><span>ستانلس ستيل</span></div>
       <div class="trust"><span>لين 6 مزودين لكل طلب</span><span>بياناتك مخفية لين تختار</span><span>مزودين معتمدين من الإدارة</span><span>دعم على واتساب</span></div>
     </div>
+    <div id="homeAds" aria-label="إعلانات"></div>
     <div class="card hidden" id="customerAccountBar"><b>حسابك كعميل</b><p class="muted" id="customerAccountText"></p><button class="btn ghost" id="customerLogout" type="button">سجّل خروج العميل من هالجهاز</button></div>
     <div class="card" id="orderCard">
       <h2>اطلب خدمتك</h2>
@@ -174,6 +180,15 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
         <button type="button" class="chip" aria-pressed="false" data-v="زجاج">زجاج</button>
         <button type="button" class="chip" aria-pressed="false" data-v="ستانلس ستيل">ستانلس ستيل</button>
       </div>
+      <div id="maintenanceUrgencyBox" class="hidden">
+        <label id="reqUrgencyLabel">نوع الصيانة</label>
+        <div class="chips" id="reqUrgency" role="group" aria-labelledby="reqUrgencyLabel">
+          <button type="button" class="chip on" aria-pressed="true" data-v="عادي">صيانة عادية</button>
+          <button type="button" class="chip" aria-pressed="false" data-v="طارئ">صيانة طارئة</button>
+        </div>
+        <p class="muted" id="maintenanceFeeNote">الدفع للمزود مباشرة، وعمولة المنصة على المزود بفاتورة.</p>
+      </div>
+      <div id="categoryAds" aria-label="رعاية وإعلانات التخصص"></div>
       <label for="reqDesc">وش طلبك؟ *</label>
       <textarea id="reqDesc" required aria-describedby="reqHelp" placeholder="مثال: باب حديد خارجي مع دهان حراري"></textarea>
       <div class="row">
@@ -191,6 +206,22 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <input type="file" id="reqPhoto" accept="image/*">
       <p class="muted" id="reqHelp">بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً. لا تكتب اسمك أو رقم جوالك أو روابط تواصل داخل وصف الطلب أو المقاسات. وكل ما كان الوصف والمقاسات أوضح، صارت العروض أدق.</p>
       <button class="btn accent block" id="sendReq">أرسل الطلب واستقبل العروض</button>
+    </div>
+    <div class="card" id="maintenanceContractsCard">
+      <h2>عقود صيانة شهرية للمنشآت</h2>
+      <p class="muted">للبيوت والمحلات والمطاعم والعيادات: اختر خطة أو اطلب عقداً، والإدارة تسند مزوداً معتمداً وتجدول الزيارات. الدفع الحين للمزود مباشرة، وعمولة المنصة على المزود بفاتورة، وبدون بوابة دفع مفترضة.</p>
+      <div id="maintenancePlans"><p class="muted">ما فيه خطط صيانة منشورة للحين، تقدر تطلب عقداً مخصصاً.</p></div>
+      <label for="contractPlan">الخطة</label><select id="contractPlan"><option value="">عقد مخصص بدون خطة</option></select>
+      <div class="row"><div><label for="contractFacility">اسم المنشأة / الموقع *</label><input id="contractFacility" placeholder="مثال: مطعم أو عيادة أو مبنى"></div>
+      <div><label for="contractCategory">التخصص</label><select id="contractCategory"><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select></div></div>
+      <div class="row"><div><label for="contractCity">المدينة</label><input id="contractCity" value="الرياض"></div>
+      <div><label for="contractDistrict">الحي</label><input id="contractDistrict" placeholder="الحي"></div>
+      <div><label for="contractVisits">زيارات بالشهر</label><input id="contractVisits" type="number" min="1" max="31" value="1"></div>
+      <div><label for="contractPrice">القيمة الشهرية المقترحة (ر.س)</label><input id="contractPrice" type="number" min="0" step="any" placeholder="تحددها الخطة أو الإدارة"></div></div>
+      <label for="contractNotes">ملاحظات العقد</label><textarea id="contractNotes" placeholder="وش تحتاج صيانته دورياً؟"></textarea>
+      <p class="muted">إذا ما عندك حساب عميل على هالجهاز، اكتب اسمك وجوالك في نموذج الطلب فوق أولاً.</p>
+      <button class="btn block" id="sendMaintenanceContract" type="button">اطلب عقد الصيانة</button>
+      <h3 style="margin-top:16px">عقودي وزياراتي</h3><div id="myMaintenanceContracts"><p class="muted">ما عندك عقود صيانة للحين.</p></div>
     </div>
     <div class="card" id="couponsCard">
       <h2>كوبونات الإطلاق وإحالة المعارف</h2>
@@ -280,6 +311,12 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <p class="muted">أول شهر مجاناً وعمولة 5% من المبيعات، وبعدها باقة 3 شهور بـ2,500 و3% من المبيعات. الفواتير هنا مسجلة من الإدارة، والدفع بتحويل أو رابط دفع تضبطه الإدارة لين تتوفر بوابة دفع رسمية.</p>
       <div id="providerInvoices"><p class="muted">ما عندك فواتير للحين.</p></div>
     </div>
+    <div id="providerAds" aria-label="مزودون مميزون وإعلانات"></div>
+    <div class="card" id="providerMaintenanceCard">
+      <h2>عقود وزيارات الصيانة المسندة لي</h2>
+      <p class="muted">العميل يدفع لك مباشرة، وعمولة المنصة توصلك بفاتورة. سجّل قطع الغيار وهامشها عند إتمام الزيارة.</p>
+      <div id="providerMaintenanceContracts"><p class="muted">ما عندك عقود صيانة مسندة للحين.</p></div>
+    </div>
     <div class="card">
       <h2>المزودون المسجّلون</h2>
       <div id="providerList"></div>
@@ -359,14 +396,64 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
         <div class="stat"><b id="stCommission">0</b>عمولة مدفوعة</div>
         <div class="stat"><b id="stUnpaid">0</b>غير مدفوع</div>
         <div class="stat"><b id="stTickets">0</b>تذكرة مفتوحة</div>
+        <div class="stat"><b id="stAds">0</b>إعلان نشط</div>
+        <div class="stat"><b id="stMaintenance">0</b>طلب صيانة</div>
+        <div class="stat"><b id="stEmergency">0</b>صيانة طارئة</div>
+        <div class="stat"><b id="stContracts">0</b>عقد صيانة نشط</div>
+        <div class="stat"><b id="stFirstQuote">—</b>دقيقة لأول عرض</div>
+        <div class="stat"><b id="stCloseTime">—</b>ساعة للإقفال</div>
       </div>
       <div class="admin-owner-only"><label for="paymentLinkInput">رابط دفع عام (اختياري، يظهر بفواتير المزودين)</label>
       <div class="row"><input id="paymentLinkInput" dir="ltr" placeholder="https://…"><button class="btn ghost" id="savePaymentLink" type="button">احفظ رابط الدفع</button></div>
       <p class="muted">بدون رابط دفع، الفواتير تُحصّل يدوياً أو بتحويل وتُعلّم «مدفوعة» من هنا. لا توجد بوابة دفع مفترضة.</p>
       <div class="row"><button class="btn ghost" id="exportJson" type="button">نزّل نسخة احتياطية JSON</button><button class="btn ghost" id="exportCsv" type="button">نزّل الطلبات والمزودين والفواتير CSV</button></div></div>
-      <div data-admin-perm="settings"><label for="maxProviders">أقصى عدد مزودين لكل طلب (تسعير أعمى)</label>
+      <div class="admin-owner-only"><label for="maxProviders">أقصى عدد مزودين لكل طلب (تسعير أعمى)</label>
       <select id="maxProviders"><option value="6">6 مزودين</option><option value="12">12 مزوداً</option></select>
       <p class="muted">كل ما قلّ العدد، زادت فرصة كل مزود يفوز بالطلب.</p></div>
+    </div>
+    <div class="card admin-protected" data-admin-perm="ads">
+      <h2>الإعلانات والمزود المميز ورعاية التخصص</h2>
+      <p class="muted">كل إعلان يظهر بوسم «إعلان» أو «مميز» واضح، وما يغيّر ترتيب العروض العمياء ولا يكشف رقم العميل ولا يعطي أولوية دعوة خفية.</p>
+      <input type="hidden" id="adId">
+      <div class="row"><div><label for="adKind">النوع</label><select id="adKind"><option value="featured_provider">مزود مميز</option><option value="banner">بانر</option><option value="category_sponsorship">رعاية تخصص</option></select></div>
+      <div><label for="adPlacement">مكان الظهور</label><select id="adPlacement"><option value="home">الصفحة الرئيسية</option><option value="category">صفحة التخصص</option><option value="provider_directory">دليل المزودين</option></select></div>
+      <div><label for="adProvider">المزود</label><select id="adProvider"><option value="">بدون مزود</option></select></div></div>
+      <label for="adTitle">عنوان الإعلان *</label><input id="adTitle" placeholder="عنوان واضح">
+      <label for="adBody">نص الإعلان</label><textarea id="adBody" placeholder="نص قصير بدون أرقام تواصل"></textarea>
+      <div class="row"><div><label for="adImage">رابط الصورة https</label><input id="adImage" dir="ltr" placeholder="https://…"></div>
+      <div><label for="adLink">رابط الإعلان https</label><input id="adLink" dir="ltr" placeholder="https://…"></div></div>
+      <div class="row"><div><label for="adCategory">التخصص</label><select id="adCategory"><option value="">كل التخصصات</option><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select></div>
+      <div><label for="adCity">المدينة</label><input id="adCity" value="الرياض"></div>
+      <div><label for="adPrice">سعر الإعلان (ر.س)</label><input id="adPrice" type="number" min="0" step="any" value="0"></div></div>
+      <div class="row"><div><label for="adStarts">البداية</label><input id="adStarts" type="datetime-local"></div>
+      <div><label for="adEnds">النهاية</label><input id="adEnds" type="datetime-local"></div>
+      <div><label for="adActive">الحالة</label><select id="adActive"><option value="1">مفعّل</option><option value="0">موقوف</option></select></div></div>
+      <p></p><div class="row"><button class="btn block" id="saveAd" type="button">احفظ الإعلان</button><button class="btn ghost" id="clearAd" type="button">إعلان جديد</button></div>
+      <div id="adminAds" style="margin-top:12px"></div>
+    </div>
+    <div class="card admin-protected" data-admin-perm="maintenance">
+      <h2>كسب الصيانة والعقود وقطع الغيار</h2>
+      <p class="muted">الدفع الحين للمزود مباشرة، وعمولة المنصة بفاتورة على المزود. رسوم الزيارة والكشف اختيارية وتُخصم من قيمة الشغل عند التنفيذ إذا فعّلتها.</p>
+      <div class="row"><div><label for="maintFeeEnabled">رسوم الزيارة والكشف</label><select id="maintFeeEnabled"><option value="0">موقوفة</option><option value="1">مفعّلة</option></select></div>
+      <div><label for="maintFee">رسوم الصيانة العادية (ر.س)</label><input id="maintFee" type="number" min="0" step="any" value="0"></div>
+      <div><label for="maintEmergencyFee">رسوم الصيانة الطارئة (ر.س)</label><input id="maintEmergencyFee" type="number" min="0" step="any" value="0"></div>
+      <div><label for="maintDeduct">خصم رسوم الزيارة عند التنفيذ</label><select id="maintDeduct"><option value="1">نعم، تُخصم من قيمة الشغل</option><option value="0">لا، مستحقة وحدها للمزود</option></select></div>
+      <div><label for="maintEmergencySla">هدف أول رد للطارئ (دقيقة)</label><input id="maintEmergencySla" type="number" min="5" max="1440" value="60"></div></div>
+      <p></p><button class="btn block" id="saveMaintenanceSettings" type="button">احفظ إعدادات الصيانة</button>
+      <div id="maintenanceMetrics" style="margin-top:12px"></div>
+      <h3 style="margin-top:18px">خطط الصيانة الشهرية</h3>
+      <input type="hidden" id="planId">
+      <div class="row"><div><label for="planName">اسم الخطة</label><input id="planName" placeholder="مثال: صيانة منشآت أساسية"></div>
+      <div><label for="planCategory">التخصص</label><select id="planCategory"><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select></div>
+      <div><label for="planCity">المدينة</label><input id="planCity" value="الرياض"></div></div>
+      <div class="row"><div><label for="planPrice">السعر الشهري (ر.س)</label><input id="planPrice" type="number" min="0" step="any"></div>
+      <div><label for="planVisits">زيارات بالشهر</label><input id="planVisits" type="number" min="1" max="31" value="1"></div>
+      <div><label for="planActive">الحالة</label><select id="planActive"><option value="1">مفعّلة</option><option value="0">موقوفة</option></select></div></div>
+      <label for="planDesc">وصف الخطة</label><textarea id="planDesc" placeholder="وش تشمل الزيارة؟"></textarea>
+      <p></p><div class="row"><button class="btn block" id="savePlan" type="button">احفظ الخطة</button><button class="btn ghost" id="clearPlan" type="button">خطة جديدة</button></div>
+      <div id="adminMaintenancePlans" style="margin-top:12px"></div>
+      <h3 style="margin-top:18px">عقود الصيانة والزيارات</h3>
+      <div id="adminMaintenanceContracts"></div>
     </div>
     <div class="card admin-protected" data-admin-perm="providers">
       <h2>اعتماد المزودين</h2>
@@ -456,7 +543,7 @@ let adminUsername=sessionStorage.getItem("masnaek-admin-username")||"";
 let adminSetupRequired=false;
 let adminAccount=null;
 try{adminAccount=JSON.parse(sessionStorage.getItem("masnaek-admin-account")||"null")}catch(e){adminAccount=null}
-const ADMIN_PERMISSION_LABELS={providers:"المزودون والاعتماد والتوثيق",requests:"الطلبات وإعادة الدعوة",invoices:"الفواتير والعمولات",support:"تذاكر الدعم",settings:"عدد المزودين لكل طلب"};
+const ADMIN_PERMISSION_LABELS={providers:"المزودون والاعتماد والتوثيق",requests:"الطلبات وإعادة الدعوة",invoices:"الفواتير والعمولات",support:"تذاكر الدعم",settings:"إعدادات عامة محدودة",ads:"الإعلانات والمزود المميز ورعاية التخصص",maintenance:"الصيانة والعقود ورسوم الزيارة وقطع الغيار"};
 function isAdminOwner(){return adminAccount&&adminAccount.role==="owner"}
 function hasAdminPerm(perm){return isAdminOwner()||!!(adminAccount&&Array.isArray(adminAccount.permissions)&&adminAccount.permissions.includes(perm))}
 async function api(path,options={}){
@@ -496,11 +583,14 @@ async function refreshRemote(){
     if(data.invalidCustomerSession){customerToken="";localStorage.removeItem("masnaek-customer-token")}
     if(data.invalidProviderSession){providerToken="";localStorage.removeItem("masnaek-provider-token")}
     db.settings.maxProviders=data.maxProviders||6;
-    db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[]}));
+    db.advertisements=data.advertisements||[];db.maintenanceSettings=data.maintenanceSettings||null;
+    db.maintenancePlans=data.maintenancePlans||[];db.customerMaintenanceContracts=data.customerMaintenanceContracts||[];
+    db.providerMaintenanceContracts=data.providerMaintenanceContracts||[];
+    db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[],maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeDeductOnCompletion:r.visitFeeDeductOnCompletion,visitFeeStatus:r.visitFeeStatus,paymentMode:r.paymentMode,responseDueAt:r.responseDueAt,firstQuoteAt:r.firstQuoteAt,finalAmount:r.finalAmount,customerConfirmedAmount:r.customerConfirmedAmount,providerConfirmedAmount:r.providerConfirmedAmount,amountStatus:r.amountStatus,messages:r.messages||[]}));
     db.quotes=[];
-    (data.customerRequests||[]).forEach(r=>(r.quotes||[]).forEach(q=>db.quotes.push({id:q.id,reqId:r.id,providerId:"hidden",price:q.price,days:q.duration,warranty:q.warranty,demo:q.demo,providerName:q.providerName,providerPhone:q.providerPhone,verified:q.verified,serviceAreas:q.serviceAreas,portfolioUrl:q.portfolioUrl})));
-    db.providerChosenRequests=(data.providerChosenRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,customerName:r.customerName,customerPhone:r.customerPhone,myQuote:r.myQuote}));
-    db.openRequests=(data.providerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,myQuote:r.myQuote}));
+    (data.customerRequests||[]).forEach(r=>(r.quotes||[]).forEach(q=>db.quotes.push({id:q.id,reqId:r.id,providerId:"hidden",price:q.price,days:q.duration,warranty:q.warranty,demo:q.demo,providerName:q.providerName,providerPhone:q.providerPhone,verified:q.verified,verificationStatus:q.verificationStatus,ratingCount:q.ratingCount,ratingAverage:q.ratingAverage,completedJobs:q.completedJobs,serviceAreas:q.serviceAreas,portfolioUrl:q.portfolioUrl,partsAmount:q.partsAmount,partsMarginAmount:q.partsMarginAmount})));
+    db.providerChosenRequests=(data.providerChosenRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,customerName:r.customerName,customerPhone:r.customerPhone,myQuote:r.myQuote,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeStatus:r.visitFeeStatus,finalAmount:r.finalAmount,customerConfirmedAmount:r.customerConfirmedAmount,providerConfirmedAmount:r.providerConfirmedAmount,amountStatus:r.amountStatus,messages:r.messages||[]}));
+    db.openRequests=(data.providerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,myQuote:r.myQuote,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,responseDueAt:r.responseDueAt}));
     db.providers=data.provider?[{id:data.provider.id,name:data.provider.name,cat:data.provider.category,phone:data.provider.phone,district:data.provider.district,approved:!!data.provider.approved,demo:!!data.provider.is_demo,verificationStatus:data.provider.verification_status||"غير موثق",serviceAreas:data.provider.service_areas||""}]:[];
     db.customerAccount=data.customer||null;db.providerAccount=data.provider||null;
     db.customerNotifications=data.customerNotifications||[];db.providerNotifications=data.providerNotifications||[];
@@ -529,9 +619,12 @@ async function refreshRemote(){
       const admin=await api("/api/admin/overview");
       if(!current())return;
       db.adminCounts=admin.counts;db.adminMetrics=admin.metrics||admin.counts;db.adminInvoices=admin.invoices||[];db.adminTickets=admin.tickets||[];
+      db.adminAds=admin.advertisements||[];db.adminMaintenancePlans=admin.maintenancePlans||[];
+      db.adminMaintenanceContracts=admin.maintenanceContracts||[];db.adminMaintenanceVisits=admin.maintenanceVisits||[];
+      if(admin.maintenanceSettings)db.maintenanceSettings=admin.maintenanceSettings;
       db.adminEvents=admin.events||[];db.adminErrors=admin.errors||[];db.adminNotifications=admin.adminNotifications||[];db.paymentLink=admin.paymentLink||"";
       db.adminProviders=(admin.providers||[]).map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق"}));
-      db.adminRequests=(admin.requests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount}));
+      db.adminRequests=(admin.requests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeStatus:r.visitFeeStatus,responseDueAt:r.responseDueAt,firstQuoteAt:r.firstQuoteAt,finalAmount:r.finalAmount,amountStatus:r.amountStatus}));
       db.settings.maxProviders=admin.maxProviders;
       if(admin.account){adminAccount=admin.account;sessionStorage.setItem("masnaek-admin-account",JSON.stringify(adminAccount))}
       if(isAdminOwner()){
@@ -560,7 +653,22 @@ function money(value){return Number(value||0).toLocaleString("ar-SA-u-nu-latn")+
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3200)}
 function chips(id){const el=document.getElementById(id);el.addEventListener("click",e=>{if(!e.target.dataset.v)return;[...el.children].forEach(c=>{c.classList.remove("on");c.setAttribute("aria-pressed","false")});e.target.classList.add("on");e.target.setAttribute("aria-pressed","true")});return()=>el.querySelector(".on").dataset.v}
-const getType=chips("reqType"),getCat=chips("reqCat");
+const getType=chips("reqType"),getCat=chips("reqCat"),getUrgency=chips("reqUrgency");
+function refreshMaintenanceBox(){
+  const isMaintenance=getType()==="صيانة";
+  document.getElementById("maintenanceUrgencyBox").classList.toggle("hidden",!isMaintenance);
+  const ms=db.maintenanceSettings;
+  if(isMaintenance&&ms){
+    const fee=getUrgency()==="طارئ"?ms.emergencyVisitFeeAmount:ms.visitFeeAmount;
+    document.getElementById("maintenanceFeeNote").textContent=ms.visitFeeEnabled&&fee>0
+      ?("رسوم الزيارة والكشف "+money(fee)+" تدفعها للمزود مباشرة"+(ms.deductVisitFeeOnCompletion?" وتُخصم من قيمة الشغل إذا نفذته معه":"")+". هدف أول رد للطارئ "+ms.emergencySlaMinutes+" دقيقة. عمولة المنصة على المزود بفاتورة.")
+      :"الدفع للمزود مباشرة، وعمولة المنصة على المزود بفاتورة. ما فيه رسوم زيارة مفعّلة الحين.";
+  }
+  renderAds();
+}
+document.getElementById("reqType").addEventListener("click",()=>setTimeout(refreshMaintenanceBox,0));
+document.getElementById("reqUrgency").addEventListener("click",()=>setTimeout(refreshMaintenanceBox,0));
+document.getElementById("reqCat").addEventListener("click",()=>setTimeout(renderAds,0));
 
 /* التنقل */
 function show(view){
@@ -602,7 +710,7 @@ document.getElementById("sendReq").addEventListener("click",async()=>{
       try{const c=await api("/api/customers",{method:"POST",body:JSON.stringify({name,phone})});customerToken=c.token;localStorage.setItem("masnaek-customer-token",customerToken)}catch(e){toast(e.message);return}
     }
     try{
-      const data=await api("/api/requests",{method:"POST",body:JSON.stringify({type:getType(),category:getCat(),description:desc+couponSuffix(),couponCode:appliedCoupon(),referralCode:referredByCode(),dimensions:document.getElementById("reqSize").value.trim(),district:getDistrict("req"),photoDataUrl:photoData})});
+      const data=await api("/api/requests",{method:"POST",body:JSON.stringify({type:getType(),maintenanceUrgency:getType()==="صيانة"?getUrgency():"عادي",category:getCat(),description:desc+couponSuffix(),couponCode:appliedCoupon(),referralCode:referredByCode(),dimensions:document.getElementById("reqSize").value.trim(),district:getDistrict("req"),photoDataUrl:photoData})});
       photoData="";document.getElementById("reqDesc").value="";document.getElementById("reqPhoto").value="";
       toast("انحفظ طلبك "+data.request.code+" وارسلناه إلى "+data.request.invited+" مزود معتمد");
       await refreshRemote();
@@ -659,7 +767,9 @@ window.submitQuote=async function(reqId){
     const duration=document.getElementById("q-days-"+reqId).value.trim(),warranty=document.getElementById("q-war-"+reqId).value.trim();
     if(!price||price<=0){toast("حط سعر صحيح");return}
     if(!duration||!warranty){toast("اكتب مدة التنفيذ والضمان مع عرضك");return}
-    try{await api("/api/quotes",{method:"POST",body:JSON.stringify({requestId:reqId,price,duration,warranty})});toast("انحفظ عرضك الأعمى بقاعدة البيانات");await refreshRemote()}catch(e){toast(e.message)}
+    const partsAmount=parseFloat(document.getElementById("q-parts-"+reqId)?.value||"0")||0;
+    const partsMarginPercent=parseFloat(document.getElementById("q-parts-margin-"+reqId)?.value||"0")||0;
+    try{await api("/api/quotes",{method:"POST",body:JSON.stringify({requestId:reqId,price,duration,warranty,partsAmount,partsMarginPercent})});toast("انحفظ عرضك الأعمى بقاعدة البيانات");await refreshRemote()}catch(e){toast(e.message)}
     return;
   }
   const pid=document.getElementById("asProvider").value;
@@ -684,8 +794,12 @@ window.chooseQuote=async function(reqId,quoteId){
   save();toast("تم الاختيار، وظهرت بيانات المزود الحين");render();
 };
 window.rate=async function(reqId,n){
+  const rateReq=db.requests.find(r=>r.id===reqId);
+  const suggested=rateReq&&(rateReq.providerConfirmedAmount||rateReq.finalAmount)||"";
+  const finalAmount=API_MODE?parseFloat(prompt("أكّد قيمة الشغل النهائية بالريال قبل التقييم والعمولة:",suggested)):0;
+  if(API_MODE&&(!finalAmount||finalAmount<=0)){toast("لازم تأكد قيمة الشغل النهائية أولاً");return}
   if(!confirm("تأكد أن الشغل اكتمل؟ راح نسجل تقييمك "+n+" من 5 ونقفل الطلب كمكتمل."))return;
-  if(API_MODE){try{await api("/api/requests/"+encodeURIComponent(reqId)+"/rating",{method:"POST",body:JSON.stringify({stars:n,completed:true})});toast("شكراً على تقييمك");await refreshRemote()}catch(e){toast(e.message)}return}
+  if(API_MODE){try{await api("/api/requests/"+encodeURIComponent(reqId)+"/rating",{method:"POST",body:JSON.stringify({stars:n,completed:true,finalAmount})});toast("شكراً على تقييمك، وانحسبت العمولة على القيمة المؤكدة");await refreshRemote()}catch(e){toast(e.message)}return}
   const req=db.requests.find(r=>r.id===reqId);if(!req)return;
   req.rating=n;req.status="مكتمل";save();toast("شكراً على تقييمك");render();
 };
@@ -804,7 +918,10 @@ function reqCard(r,forCustomer){
   let h='<div class="item"><div class="row" style="align-items:center"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3>'+
     '<span class="tag '+(r.status==="مكتمل"?"done":"wait")+'">'+esc(r.status)+'</span>'+
     (r.demo?' <span class="tag demo">تجريبي</span>':"")+'</div>'+
-    '<p class="muted">'+esc(r.desc)+(r.size?" · المقاسات: "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+(r.district?'<a class="maplink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.district+" الرياض")+'">شف الحي على الخريطة</a>':"")+
+    '<p class="muted">'+esc(r.desc)+(r.size?" · المقاسات: "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+
+    (r.type==="صيانة"?'<p><span class="tag '+(r.maintenanceUrgency==="طارئ"?"wait":"done")+'">صيانة '+esc(r.maintenanceUrgency||"عادي")+'</span>'+
+      (r.visitFeeAmount?' <span class="muted">رسوم زيارة وكشف '+money(r.visitFeeAmount)+' · '+esc(r.visitFeeStatus||"")+' · الدفع للمزود مباشرة</span>':"")+
+      (r.responseDueAt&&!r.firstQuoteAt?' <span class="sla">هدف أول عرض: '+esc(new Date(r.responseDueAt).toLocaleString("ar-SA"))+'</span>':"")+'</p>':"")+(r.district?'<a class="maplink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.district+" الرياض")+'">شف الحي على الخريطة</a>':"")+
     (r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"");
   if(forCustomer){
     if(!quotes.length)h+='<p class="muted">بانتظار عروض المزودين…</p>';
@@ -813,7 +930,10 @@ function reqCard(r,forCustomer){
       const chosen=r.chosenQuoteId===q.id;
       h+='<div class="item quote"><div><div class="price">'+q.price.toLocaleString("ar-SA")+'</div>'+
         '<div class="muted">مدة التنفيذ: '+esc(q.days||"—")+' · الضمان: '+esc(q.warranty||"—")+'</div>'+
-        (q.verified?'<div><span class="tag done">مزود موثق</span>'+(q.serviceAreas?' <span class="muted">'+esc(q.serviceAreas)+'</span>':"")+'</div>':"")+
+        '<div>'+(q.verified?'<span class="tag done">مزود موثق</span> ':'<span class="tag wait">'+esc(q.verificationStatus||"غير موثق")+'</span> ')+
+        '<span class="muted">تقييمه '+(q.ratingCount?Number(q.ratingAverage||0).toFixed(1)+" من 5 ("+q.ratingCount+")":"لسا ما عنده تقييمات")+
+        ' · شغل مكتمل '+(q.completedJobs||0)+(q.serviceAreas?" · "+esc(q.serviceAreas):"")+'</span></div>'+
+        (q.partsAmount?'<div class="muted">قطع غيار مسجلة '+money(q.partsAmount)+'</div>':"")+
         (chosen&&(p||q.providerName)?'<div><b>'+esc(q.providerName||p.name)+'</b> · <a href="tel:'+esc(q.providerPhone||p.phone)+'">'+esc(q.providerPhone||p.phone)+'</a>'+
           ' · <a target="_blank" rel="noopener" href="https://wa.me/'+esc(String(q.providerPhone||p.phone).replace(/\D/g,"").replace(/^0/,"966"))+'?text='+encodeURIComponent("السلام عليكم، اخترت عرضكم في مصنعك بلس لطلب "+(r.code||r.id))+'">واتساب المزود</a>'+
           (q.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(safeHttpsUrl(q.portfolioUrl))+'">صور أعماله</a>':"")+'</div>'
@@ -822,6 +942,15 @@ function reqCard(r,forCustomer){
                         :'<button type="button" class="btn small accent" onclick="chooseQuote(\''+r.id+'\',\''+q.id+'\')">اختر هالعرض</button>')+'</div>';
     });
     if(r.chosenQuoteId){
+      h+='<div class="chatbox"><b>محادثة الطلب داخل التطبيق</b><p class="muted">خلّ الاتفاق والقيمة النهائية هنا حتى تنحسب العمولة صح ونقدر نراجع أي اختلاف. لا تخرج بره التطبيق قبل تأكيد القيمة.</p>'+
+        ((r.messages||[]).length?(r.messages||[]).map(m=>'<div class="item"><b>'+(m.senderType==="customer"?"أنت":"المزود")+'</b><div>'+esc(m.body)+'</div><div class="muted">'+esc(m.createdAt||"")+'</div></div>').join(""):'<p class="muted">ما فيه رسائل للحين.</p>')+
+        '<textarea id="msg-'+r.id+'" placeholder="اكتب رسالتك للمزود هنا"></textarea><p></p><div class="row">'+
+        '<button type="button" class="btn small" onclick="sendRequestMessage(\''+r.id+'\')">ارسل داخل التطبيق</button>'+
+        '<button type="button" class="btn small ghost" onclick="confirmFinalAmount(\''+r.id+'\')">أكّد قيمة الشغل النهائية</button>'+
+        '<button type="button" class="btn small ghost" onclick="reportOffPlatform(\''+r.id+'\')">بلّغ عن خروج بره التطبيق</button></div>'+
+        '<p class="muted">حالة تأكيد القيمة: '+esc(r.amountStatus||"بانتظار التأكيد")+
+        (r.providerConfirmedAmount?" · المزود أكد "+money(r.providerConfirmedAmount):" · المزود ما أكد القيمة للحين")+
+        (r.customerConfirmedAmount?" · أنت أكدت "+money(r.customerConfirmedAmount):"")+'</p></div>';
       h+='<div class="stars">'+[1,2,3,4,5].map(n=>'<button class="'+(r.rating>=n?"on":"")+'" onclick="rate(\''+r.id+'\','+n+')" aria-label="تقييم '+n+'">★</button>').join("")+
         '<span class="muted"> قيّم الشغل بعد ما يخلص</span></div>';
     }
@@ -829,6 +958,44 @@ function reqCard(r,forCustomer){
     h+='<p class="muted">عدد العروض: '+(r.quoteCount??quotes.length)+(r.invitedCount!=null?' · المدعوون: '+r.invitedCount:'')+(r.name?" · العميل: "+esc(r.name):"")+(r.phone?" · "+esc(r.phone):"")+'</p>';
   }
   return h+"</div>";
+}
+function adCard(a){
+  const img=safeHttpsUrl(a.imageUrl),link=safeHttpsUrl(a.linkUrl);
+  const inner=(img?'<img loading="lazy" alt="صورة إعلان" src="'+esc(img)+'">':"")+
+    '<div style="margin-top:8px"><span class="adlabel">'+esc(a.label||"إعلان")+'</span> <b>'+esc(a.title)+'</b></div>'+
+    (a.providerName?'<div class="muted">'+esc(a.providerName)+(a.category?" · "+esc(a.category):"")+(a.city?" · "+esc(a.city):"")+'</div>':"")+
+    (a.body?'<p class="muted">'+esc(a.body)+'</p>':"")+
+    '<div class="muted">'+esc(a.disclosure||"إعلان مدفوع، وما يغيّر ترتيب العروض العمياء.")+'</div>';
+  return '<div class="adbox">'+(link?'<a target="_blank" rel="noopener sponsored" href="'+esc(link)+'" style="color:inherit;text-decoration:none">'+inner+'</a>':inner)+'</div>';
+}
+function renderAds(){
+  const ads=db.advertisements||[];
+  const home=document.getElementById("homeAds"),cat=document.getElementById("categoryAds"),prov=document.getElementById("providerAds");
+  if(home)home.innerHTML=ads.filter(a=>a.placement==="home").map(adCard).join("");
+  if(cat)cat.innerHTML=ads.filter(a=>a.placement==="category"&&(!a.category||a.category===getCat())).map(adCard).join("");
+  if(prov)prov.innerHTML=ads.filter(a=>a.placement==="provider_directory"||a.kind==="featured_provider").map(adCard).join("");
+}
+function contractCard(c,role){
+  const visits=(c.visits||[]).map(v=>'<div class="item"><b>زيارة '+esc(new Date(v.scheduledAt).toLocaleString("ar-SA"))+'</b> <span class="tag '+(v.status==="تمت"?"done":"wait")+'">'+esc(v.status)+'</span>'+
+    (v.notes?'<div class="muted">'+esc(v.notes)+'</div>':"")+
+    (v.partsAmount?'<div class="muted">قطع غيار '+money(v.partsAmount)+' · هامش مسجل '+money(v.partsMarginAmount)+'</div>':"")+
+    (role==="provider"&&v.status==="مجدولة"?'<div class="row"><div><label>قطع الغيار (ر.س)</label><input id="visit-parts-'+v.id+'" type="number" min="0" step="any" value="0"></div><div><label>هامش قطع الغيار %</label><input id="visit-margin-'+v.id+'" type="number" min="0" step="any" value="0"></div></div><p></p><button type="button" class="btn small green" onclick="completeVisit(\''+v.id+'\')">علّم الزيارة تمت</button>':"")+'</div>').join("");
+  return '<div class="item"><div class="row" style="align-items:center"><h3>'+esc(c.code)+' — '+esc(c.facilityName)+'</h3><span class="tag '+(c.status==="نشط"?"done":"wait")+'">'+esc(c.status)+'</span></div>'+
+    '<p class="muted">'+esc(c.category)+' · '+esc(c.city)+(c.district?" · "+esc(c.district):"")+' · '+money(c.monthlyPrice)+' شهرياً · '+c.visitsPerMonth+' زيارة/شهر</p>'+
+    '<p class="muted">الدفع: '+esc(c.paymentStatus)+' للمزود مباشرة · عمولة المنصة على المزود بفاتورة'+(c.providerName?" · المزود: "+esc(c.providerName):" · بانتظار إسناد مزود")+
+    (role==="provider"&&c.customerName?" · العميل: "+esc(c.customerName)+" "+esc(c.customerPhone||""):"")+'</p>'+visits+'</div>';
+}
+function renderMaintenance(){
+  refreshMaintenanceBox();
+  const plans=db.maintenancePlans||[];
+  const planBox=document.getElementById("maintenancePlans");
+  if(planBox)planBox.innerHTML=plans.length?plans.map(pl=>'<div class="item"><b>'+esc(pl.name)+'</b> <span class="tag">'+esc(pl.category)+'</span><div class="price">'+money(pl.monthlyPrice)+' شهرياً</div><div class="muted">'+pl.visitsPerMonth+' زيارة بالشهر · '+esc(pl.city)+(pl.description?" · "+esc(pl.description):"")+'</div></div>').join(""):'<p class="muted">ما فيه خطط صيانة منشورة للحين، تقدر تطلب عقداً مخصصاً.</p>';
+  const sel=document.getElementById("contractPlan");
+  if(sel){const current=sel.value;sel.innerHTML='<option value="">عقد مخصص بدون خطة</option>'+plans.map(pl=>'<option value="'+pl.id+'">'+esc(pl.name)+' — '+money(pl.monthlyPrice)+' شهرياً</option>').join("");sel.value=current}
+  const mine=document.getElementById("myMaintenanceContracts");
+  if(mine)mine.innerHTML=(db.customerMaintenanceContracts||[]).length?(db.customerMaintenanceContracts||[]).map(c=>contractCard(c,"customer")).join(""):'<p class="muted">ما عندك عقود صيانة للحين.</p>';
+  const prov=document.getElementById("providerMaintenanceContracts");
+  if(prov)prov.innerHTML=(db.providerMaintenanceContracts||[]).length?(db.providerMaintenanceContracts||[]).map(c=>contractCard(c,"provider")).join(""):'<p class="muted">ما عندك عقود صيانة مسندة للحين.</p>';
 }
 function render(){
   document.getElementById("myRequests").innerHTML=
@@ -841,10 +1008,13 @@ function render(){
   document.getElementById("openRequests").innerHTML=
     open.length?open.map(r=>'<div class="item"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+(r.demo?' <span class="tag demo">تجريبي</span>':"")+'</h3>'+
       '<p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+
+      (r.type==="صيانة"?'<p><span class="tag '+(r.maintenanceUrgency==="طارئ"?"wait":"done")+'">صيانة '+esc(r.maintenanceUrgency||"عادي")+'</span>'+(r.responseDueAt?' <span class="sla">هدف الرد: '+esc(new Date(r.responseDueAt).toLocaleString("ar-SA"))+'</span>':"")+(r.visitFeeAmount?' <span class="muted">رسوم زيارة '+money(r.visitFeeAmount)+' من العميل لك مباشرة</span>':"")+'</p>':"")+
       (r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"")+
       '<div class="row"><div><label for="q-price-'+r.id+'">السعر (ر.س) *</label><input id="q-price-'+r.id+'" type="number" min="1" inputmode="decimal" placeholder="السعر"></div>'+
       '<div><label for="q-days-'+r.id+'">مدة التنفيذ *</label><input id="q-days-'+r.id+'" placeholder="مثال: 7 أيام"></div>'+
-      '<div><label for="q-war-'+r.id+'">الضمان *</label><input id="q-war-'+r.id+'" placeholder="مثال: سنة"></div></div><p class="muted">لا تكتب اسمك أو رقم جوالك أو روابط تواصل في مدة التنفيذ أو الضمان؛ بياناتك تظهر بعد اختيار عرضك بس.</p>'+
+      '<div><label for="q-war-'+r.id+'">الضمان *</label><input id="q-war-'+r.id+'" placeholder="مثال: سنة"></div></div>'+
+      '<div class="row"><div><label for="q-parts-'+r.id+'">قيمة قطع الغيار إن وجدت (ر.س)</label><input id="q-parts-'+r.id+'" type="number" min="0" step="any" value="0"></div>'+
+      '<div><label for="q-parts-margin-'+r.id+'">هامش قطع الغيار %</label><input id="q-parts-margin-'+r.id+'" type="number" min="0" step="any" value="0"></div></div><p class="muted">لا تكتب اسمك أو رقم جوالك أو روابط تواصل في مدة التنفيذ أو الضمان؛ بياناتك تظهر بعد اختيار عرضك بس.</p>'+
       ((r.myQuote?'<p class="muted">قدّمت عرض بسعر '+r.myQuote.price.toLocaleString("ar-SA")+'</p>':'<button type="button" class="btn small block" onclick="submitQuote(\''+r.id+'\')">قدّم عرضك الأعمى</button>'))+'</div>').join("")
                :'<p class="muted">ما فيه طلبات مفتوحة الحين. بعد اعتمادك راح تظهر هنا الطلبات اللي تناسب تخصصك.</p>';
   document.getElementById("providerList").innerHTML=
@@ -918,12 +1088,22 @@ function render(){
     if(showProv)document.getElementById("providerAccountText").textContent=db.providerAccount?(db.providerAccount.name+" · "+(db.providerAccount.approved?"معتمد وتوصلك الطلبات":"بانتظار اعتماد الإدارة")):"داخل بحساب مزود على هالجهاز";}
   const chosenCard=document.getElementById("providerChosenCard");
   if(chosenCard){const chosen=db.providerChosenRequests||[];chosenCard.classList.toggle("hidden",!chosen.length);
-    document.getElementById("providerChosenRequests").innerHTML=chosen.map(r=>'<div class="item"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3><p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+(r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"")+'<div><b>'+esc(r.customerName||"")+'</b> · <a href="tel:'+esc(r.customerPhone||"")+'">'+esc(r.customerPhone||"")+'</a> · <a target="_blank" rel="noopener" href="https://wa.me/'+esc(String(r.customerPhone||"").replace(/\D/g,"").replace(/^0/,"966"))+'">واتساب العميل</a></div><div class="muted">عرضك المختار: '+(r.myQuote?money(r.myQuote.price):"")+'</div></div>').join("");}
+    document.getElementById("providerChosenRequests").innerHTML=chosen.map(r=>'<div class="item"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3><p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+(r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"")+'<div><b>'+esc(r.customerName||"")+'</b> · <a href="tel:'+esc(r.customerPhone||"")+'">'+esc(r.customerPhone||"")+'</a> · <a target="_blank" rel="noopener" href="https://wa.me/'+esc(String(r.customerPhone||"").replace(/\D/g,"").replace(/^0/,"966"))+'">واتساب العميل</a></div><div class="muted">عرضك المختار: '+(r.myQuote?money(r.myQuote.price):"")+(r.visitFeeAmount?" · رسوم زيارة "+money(r.visitFeeAmount)+" · "+esc(r.visitFeeStatus||""):"")+'</div>'+
+        '<div class="chatbox"><b>محادثة الطلب داخل التطبيق</b><p class="muted">أكّد قيمة الشغل النهائية هنا قبل الإكمال حتى تنحسب العمولة صح. الخروج بره التطبيق يعرّض حسابك للإيقاف.</p>'+
+        ((r.messages||[]).length?(r.messages||[]).map(m=>'<div class="item"><b>'+(m.senderType==="provider"?"أنت":"العميل")+'</b><div>'+esc(m.body)+'</div></div>').join(""):'<p class="muted">ما فيه رسائل للحين.</p>')+
+        '<textarea id="msg-'+r.id+'" placeholder="اكتب رسالتك للعميل هنا"></textarea><p></p><div class="row">'+
+        '<button type="button" class="btn small" onclick="sendRequestMessage(\''+r.id+'\')">ارسل داخل التطبيق</button>'+
+        '<button type="button" class="btn small ghost" onclick="confirmFinalAmount(\''+r.id+'\')">أكّد قيمة الشغل النهائية</button>'+
+        '<button type="button" class="btn small ghost" onclick="reportOffPlatform(\''+r.id+'\')">بلّغ عن خروج بره التطبيق</button></div>'+
+        '<div class="row"><div><label>قطع الغيار (ر.س)</label><input id="parts-'+r.id+'" type="number" min="0" step="any" value="'+(r.myQuote?.partsAmount||0)+'"></div>'+
+        '<div><label>هامش قطع الغيار %</label><input id="parts-margin-'+r.id+'" type="number" min="0" step="any" value="'+(r.myQuote?.partsMarginPercent||0)+'"></div></div>'+
+        '<p></p><button type="button" class="btn small ghost" onclick="saveParts(\''+r.id+'\')">سجّل قطع الغيار وهامشها</button>'+
+        '<p class="muted">حالة تأكيد القيمة: '+esc(r.amountStatus||"بانتظار التأكيد")+'</p></div></div>').join("");}
   document.getElementById("providerClaimCard").classList.toggle("hidden",API_MODE&&!!providerToken);
   const asProv=document.getElementById("asProvider");
   if(asProv){asProv.classList.toggle("hidden",API_MODE);const lbl=document.querySelector('label[for="asProvider"]');if(lbl)lbl.classList.toggle("hidden",API_MODE)}
   document.getElementById("adminShowSetup").classList.toggle("hidden",API_MODE&&!adminSetupRequired);
-  const statPerm={stReq:"requests",stQuotes:"requests",stChosen:"requests",stConversion:"requests",stRating:"requests",stProv:"providers",stVerified:"providers",stPaid:"invoices",stCommission:"invoices",stUnpaid:"invoices",stTickets:"support"};
+  const statPerm={stReq:"requests",stQuotes:"requests",stChosen:"requests",stConversion:"requests",stRating:"requests",stProv:"providers",stVerified:"providers",stPaid:"invoices",stCommission:"invoices",stUnpaid:"invoices",stTickets:"support",stAds:"ads",stMaintenance:"maintenance",stEmergency:"maintenance",stContracts:"maintenance",stFirstQuote:"requests",stCloseTime:"requests"};
   Object.entries(statPerm).forEach(([id,perm])=>{const el=document.getElementById(id);if(el&&el.parentElement)el.parentElement.classList.toggle("hidden",API_MODE&&!!adminSession&&!hasAdminPerm(perm))});
   document.getElementById("adminLoginBox").classList.toggle("hidden",!!adminSession);
   document.getElementById("adminAccountBox").classList.toggle("hidden",!adminSession);
@@ -936,8 +1116,210 @@ function render(){
     :(adminSession?"أنت داخل الإدارة الحين. الجلسة تنتهي من نفسها بعد 12 ساعة."
       :(adminSetupRequired?"ما فيه حساب إدارة للحين. أنشئ أول حساب مرة وحدة برمز إعداد الإدارة من Cloudflare."
         :"سجّل دخولك باسم حساب الإدارة وكلمة السر. الجلسة تنتهي من نفسها بعد 12 ساعة."));
+  renderAds();renderMaintenance();renderAdminAdsMaintenance();
+  document.getElementById("stAds").textContent=m.active_ads??0;
+  document.getElementById("stMaintenance").textContent=m.maintenance_requests??0;
+  document.getElementById("stEmergency").textContent=m.emergency_requests??0;
+  document.getElementById("stContracts").textContent=m.active_contracts??0;
+  document.getElementById("stFirstQuote").textContent=m.avg_minutes_first_quote?Math.round(m.avg_minutes_first_quote):"—";
+  document.getElementById("stCloseTime").textContent=m.avg_hours_to_close?Number(m.avg_hours_to_close).toFixed(1):"—";
   applyTranslations();
 }
+
+
+/* ===== إعلانات وصيانة ومحادثة وتأكيد قيمة ===== */
+function localDateTimeValue(iso){if(!iso)return"";const d=new Date(iso);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+function renderAdminAdsMaintenance(){
+  const providers=db.adminProviders||[];
+  const adProvider=document.getElementById("adProvider");
+  if(adProvider){const current=adProvider.value;adProvider.innerHTML='<option value="">بدون مزود</option>'+providers.filter(p=>p.approved).map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.cat)+'</option>').join("");adProvider.value=current}
+  const adsBox=document.getElementById("adminAds");
+  if(adsBox)adsBox.innerHTML=(db.adminAds||[]).length?(db.adminAds||[]).map(a=>'<div class="item"><span class="adlabel">'+esc(a.label)+'</span> <b>'+esc(a.title)+'</b> <span class="tag '+(a.active?"done":"wait")+'">'+(a.active?"مفعّل":"موقوف")+'</span>'+
+    '<div class="muted">'+({featured_provider:"مزود مميز",banner:"بانر",category_sponsorship:"رعاية تخصص"}[a.kind]||a.kind)+' · '+esc(a.placement)+(a.category?" · "+esc(a.category):"")+' · '+esc(a.city)+' · '+money(a.price)+'</div>'+
+    '<div class="muted">'+esc(new Date(a.startsAt).toLocaleString("ar-SA"))+' إلى '+esc(new Date(a.endsAt).toLocaleString("ar-SA"))+'</div>'+
+    '<div class="row"><button type="button" class="btn small ghost" onclick="editAd(\''+a.id+'\')">عدّل</button>'+
+    '<button type="button" class="btn small ghost" onclick="toggleAd(\''+a.id+'\','+(!a.active)+')">'+(a.active?"أوقف الإعلان":"فعّل الإعلان")+'</button></div></div>').join("")
+    :'<p class="muted">ما فيه إعلانات للحين.</p>';
+  const ms=db.maintenanceSettings;
+  if(ms&&document.activeElement?.id?.startsWith("maint")!==true){
+    document.getElementById("maintFeeEnabled").value=ms.visitFeeEnabled?"1":"0";
+    document.getElementById("maintFee").value=ms.visitFeeAmount||0;
+    document.getElementById("maintEmergencyFee").value=ms.emergencyVisitFeeAmount||0;
+    document.getElementById("maintDeduct").value=ms.deductVisitFeeOnCompletion?"1":"0";
+    document.getElementById("maintEmergencySla").value=ms.emergencySlaMinutes||60;
+  }
+  const m=db.adminMetrics||{};
+  const metrics=document.getElementById("maintenanceMetrics");
+  if(metrics)metrics.innerHTML='<div class="stats">'+
+    '<div class="stat"><b>'+(m.maintenance_requests||0)+'</b>طلب صيانة</div>'+
+    '<div class="stat"><b>'+(m.emergency_requests||0)+'</b>طارئ</div>'+
+    '<div class="stat"><b>'+money(m.visit_fees_due||0)+'</b>رسوم زيارة مستحقة</div>'+
+    '<div class="stat"><b>'+money(m.visit_fees_deducted||0)+'</b>رسوم مخصومة من الشغل</div>'+
+    '<div class="stat"><b>'+(m.active_contracts||0)+'</b>عقد نشط</div>'+
+    '<div class="stat"><b>'+money(m.contract_monthly_value||0)+'</b>قيمة عقود شهرية</div>'+
+    '<div class="stat"><b>'+money(m.parts_amount||0)+'</b>قطع غيار مسجلة</div>'+
+    '<div class="stat"><b>'+money(m.parts_margin_amount||0)+'</b>هامش قطع غيار</div>'+
+    '<div class="stat"><b>'+(m.overdue_first_response||0)+'</b>طلب متأخر أول عرض</div>'+
+    '<div class="stat"><b>'+(m.amount_mismatches||0)+'</b>اختلاف قيمة شغل</div>'+
+    '<div class="stat"><b>'+(m.off_platform_reports||0)+'</b>بلاغ خروج بره التطبيق</div></div>';
+  const plansBox=document.getElementById("adminMaintenancePlans");
+  if(plansBox)plansBox.innerHTML=(db.adminMaintenancePlans||[]).length?(db.adminMaintenancePlans||[]).map(pl=>'<div class="item"><b>'+esc(pl.name)+'</b> <span class="tag">'+esc(pl.category)+'</span> <span class="tag '+(pl.active?"done":"wait")+'">'+(pl.active?"مفعّلة":"موقوفة")+'</span><div class="muted">'+money(pl.monthlyPrice)+' شهرياً · '+pl.visitsPerMonth+' زيارة/شهر · '+esc(pl.city)+'</div><button type="button" class="btn small ghost" onclick="editPlan(\''+pl.id+'\')">عدّل الخطة</button></div>').join("")
+    :'<p class="muted">ما فيه خطط صيانة للحين.</p>';
+  const contractsBox=document.getElementById("adminMaintenanceContracts");
+  if(contractsBox)contractsBox.innerHTML=(db.adminMaintenanceContracts||[]).length?(db.adminMaintenanceContracts||[]).map(c=>{
+    const visits=(db.adminMaintenanceVisits||[]).filter(v=>v.contractId===c.id);
+    return '<div class="item"><div class="row" style="align-items:center"><h3>'+esc(c.code)+' — '+esc(c.facilityName)+'</h3><span class="tag '+(c.status==="نشط"?"done":"wait")+'">'+esc(c.status)+'</span></div>'+
+    '<p class="muted">'+esc(c.customerName||"")+' · '+esc(c.customerPhone||"")+' · '+esc(c.category)+' · '+money(c.monthlyPrice)+' شهرياً · دفع '+esc(c.paymentStatus)+' للمزود مباشرة</p>'+
+    '<div class="row"><div><label>المزود المسند</label><select id="contract-provider-'+c.id+'"><option value="">بدون مزود</option>'+
+      providers.filter(p=>p.approved&&p.cat===c.category).map(p=>'<option value="'+p.id+'"'+(p.id===c.providerId?" selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select></div>'+
+    '<div><label>حالة العقد</label><select id="contract-status-'+c.id+'">'+["بانتظار التفعيل","نشط","موقوف","منتهي"].map(x=>'<option'+(x===c.status?" selected":"")+'>'+x+'</option>').join("")+'</select></div>'+
+    '<div><label>حالة الدفع</label><select id="contract-payment-'+c.id+'">'+["غير مدفوعة","بانتظار التأكيد","مدفوعة"].map(x=>'<option'+(x===c.paymentStatus?" selected":"")+'>'+x+'</option>').join("")+'</select></div></div>'+
+    '<p></p><div class="row"><button type="button" class="btn small" onclick="saveContract(\''+c.id+'\')">احفظ العقد والإسناد</button>'+
+    '<button type="button" class="btn small ghost" onclick="invoiceContract(\''+c.id+'\')">فاتورة عمولة هالشهر</button></div>'+
+    '<div class="row" style="margin-top:10px"><div><label>موعد زيارة جديدة</label><input id="visit-at-'+c.id+'" type="datetime-local"></div>'+
+    '<div><label>ملاحظة الزيارة</label><input id="visit-note-'+c.id+'" placeholder="وش تنفحص الزيارة؟"></div></div>'+
+    '<p></p><button type="button" class="btn small ghost" onclick="scheduleVisit(\''+c.id+'\')">جدول الزيارة</button>'+
+    visits.map(v=>'<div class="item"><b>زيارة '+esc(new Date(v.scheduledAt).toLocaleString("ar-SA"))+'</b> <span class="tag '+(v.status==="تمت"?"done":"wait")+'">'+esc(v.status)+'</span>'+(v.partsAmount?'<div class="muted">قطع غيار '+money(v.partsAmount)+' · هامش '+money(v.partsMarginAmount)+'</div>':"")+'</div>').join("")+'</div>';
+  }).join(""):'<p class="muted">ما فيه عقود صيانة للحين.</p>';
+}
+window.editAd=function(id){
+  const a=(db.adminAds||[]).find(x=>x.id===id);if(!a)return;
+  document.getElementById("adId").value=a.id;document.getElementById("adKind").value=a.kind;
+  document.getElementById("adPlacement").value=a.placement;document.getElementById("adProvider").value=a.providerId||"";
+  document.getElementById("adTitle").value=a.title;document.getElementById("adBody").value=a.body||"";
+  document.getElementById("adImage").value=a.imageUrl||"";document.getElementById("adLink").value=a.linkUrl||"";
+  document.getElementById("adCategory").value=a.category||"";document.getElementById("adCity").value=a.city||"الرياض";
+  document.getElementById("adPrice").value=a.price||0;document.getElementById("adStarts").value=localDateTimeValue(a.startsAt);
+  document.getElementById("adEnds").value=localDateTimeValue(a.endsAt);document.getElementById("adActive").value=a.active?"1":"0";
+  document.getElementById("adTitle").focus();
+};
+window.toggleAd=async function(id,active){
+  try{await api("/api/admin/advertisements/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({active})});
+    toast(active?"فعّلنا الإعلان":"أوقفنا الإعلان");await refreshRemote()}catch(e){toast(e.message)}
+};
+document.getElementById("clearAd").addEventListener("click",()=>{
+  ["adId","adTitle","adBody","adImage","adLink"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("adPrice").value="0";document.getElementById("adActive").value="1";
+});
+document.getElementById("saveAd").addEventListener("click",async()=>{
+  const id=document.getElementById("adId").value;
+  const body={kind:document.getElementById("adKind").value,placement:document.getElementById("adPlacement").value,
+    providerId:document.getElementById("adProvider").value||null,title:document.getElementById("adTitle").value.trim(),
+    body:document.getElementById("adBody").value.trim(),imageUrl:document.getElementById("adImage").value.trim(),
+    linkUrl:document.getElementById("adLink").value.trim(),category:document.getElementById("adCategory").value||null,
+    city:document.getElementById("adCity").value.trim()||"الرياض",price:parseFloat(document.getElementById("adPrice").value||"0"),
+    startsAt:document.getElementById("adStarts").value?new Date(document.getElementById("adStarts").value).toISOString():"",
+    endsAt:document.getElementById("adEnds").value?new Date(document.getElementById("adEnds").value).toISOString():"",
+    active:document.getElementById("adActive").value==="1"};
+  if(!body.title||!body.startsAt||!body.endsAt){toast("اكتب عنوان الإعلان وبدايته ونهايته");return}
+  try{
+    await api(id?"/api/admin/advertisements/"+encodeURIComponent(id):"/api/admin/advertisements",
+      {method:id?"PATCH":"POST",body:JSON.stringify(body)});
+    toast("انحفظ الإعلان بوسم واضح وبدون أولوية دعوة خفية");await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+document.getElementById("saveMaintenanceSettings").addEventListener("click",async()=>{
+  try{
+    await api("/api/admin/settings",{method:"PUT",body:JSON.stringify({maintenanceSettings:{
+      visitFeeEnabled:document.getElementById("maintFeeEnabled").value==="1",
+      visitFeeAmount:parseFloat(document.getElementById("maintFee").value||"0"),
+      emergencyVisitFeeAmount:parseFloat(document.getElementById("maintEmergencyFee").value||"0"),
+      deductVisitFeeOnCompletion:document.getElementById("maintDeduct").value==="1",
+      emergencySlaMinutes:parseInt(document.getElementById("maintEmergencySla").value||"60",10)}})});
+    toast("انحفظت إعدادات كسب الصيانة");await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+window.editPlan=function(id){
+  const pl=(db.adminMaintenancePlans||[]).find(x=>x.id===id);if(!pl)return;
+  document.getElementById("planId").value=pl.id;document.getElementById("planName").value=pl.name;
+  document.getElementById("planCategory").value=pl.category;document.getElementById("planCity").value=pl.city;
+  document.getElementById("planPrice").value=pl.monthlyPrice;document.getElementById("planVisits").value=pl.visitsPerMonth;
+  document.getElementById("planDesc").value=pl.description||"";document.getElementById("planActive").value=pl.active?"1":"0";
+};
+document.getElementById("clearPlan").addEventListener("click",()=>{
+  ["planId","planName","planPrice","planDesc"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("planVisits").value="1";document.getElementById("planActive").value="1";
+});
+document.getElementById("savePlan").addEventListener("click",async()=>{
+  const id=document.getElementById("planId").value;
+  const body={name:document.getElementById("planName").value.trim(),category:document.getElementById("planCategory").value,
+    city:document.getElementById("planCity").value.trim()||"الرياض",monthlyPrice:parseFloat(document.getElementById("planPrice").value||"0"),
+    visitsPerMonth:parseInt(document.getElementById("planVisits").value||"1",10),
+    description:document.getElementById("planDesc").value.trim(),active:document.getElementById("planActive").value==="1"};
+  if(!body.name){toast("اكتب اسم خطة الصيانة");return}
+  try{await api(id?"/api/admin/maintenance/plans/"+encodeURIComponent(id):"/api/admin/maintenance/plans",
+    {method:id?"PATCH":"POST",body:JSON.stringify(body)});toast("انحفظت خطة الصيانة");await refreshRemote()}catch(e){toast(e.message)}
+});
+window.saveContract=async function(id){
+  try{await api("/api/admin/maintenance/contracts/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({
+    providerId:document.getElementById("contract-provider-"+id).value||null,
+    status:document.getElementById("contract-status-"+id).value,
+    paymentStatus:document.getElementById("contract-payment-"+id).value})});
+    toast("انحفظ عقد الصيانة وإسناده");await refreshRemote()}catch(e){toast(e.message)}
+};
+window.scheduleVisit=async function(id){
+  const at=document.getElementById("visit-at-"+id).value;
+  if(!at){toast("اختر موعد الزيارة");return}
+  try{await api("/api/admin/maintenance/contracts/"+encodeURIComponent(id)+"/visits",{method:"POST",body:JSON.stringify({
+    scheduledAt:new Date(at).toISOString(),notes:document.getElementById("visit-note-"+id).value.trim()})});
+    toast("جدولنا زيارة الصيانة");await refreshRemote()}catch(e){toast(e.message)}
+};
+window.invoiceContract=async function(id){
+  if(!confirm("تنشئ فاتورة عمولة عقد الصيانة لهالشهر على المزود؟"))return;
+  try{const data=await api("/api/admin/maintenance/contracts/"+encodeURIComponent(id)+"/invoice",{method:"POST",body:"{}"});
+    toast("أنشأنا فاتورة "+data.invoice.invoiceNo+" بمبلغ "+money(data.invoice.amount));await refreshRemote()}catch(e){toast(e.message)}
+};
+document.getElementById("sendMaintenanceContract").addEventListener("click",async()=>{
+  if(!API_MODE){toast("عقود الصيانة تحتاج قاعدة البيانات المشتركة");return}
+  const facilityName=document.getElementById("contractFacility").value.trim();
+  if(!facilityName){toast("اكتب اسم المنشأة أو الموقع");return}
+  if(!customerToken){
+    const name=document.getElementById("reqName").value.trim(),phone=document.getElementById("reqPhone").value.trim();
+    if(!name||!validSaudiPhone(phone)){toast("اكتب اسمك وجوالك في نموذج الطلب فوق أولاً");return}
+    try{const c=await api("/api/customers",{method:"POST",body:JSON.stringify({name,phone})});
+      customerToken=c.token;localStorage.setItem("masnaek-customer-token",customerToken)}catch(e){toast(e.message);return}
+  }
+  try{
+    const data=await api("/api/maintenance/contracts",{method:"POST",body:JSON.stringify({
+      planId:document.getElementById("contractPlan").value||null,facilityName,
+      category:document.getElementById("contractCategory").value,city:document.getElementById("contractCity").value.trim()||"الرياض",
+      district:document.getElementById("contractDistrict").value.trim(),
+      visitsPerMonth:parseInt(document.getElementById("contractVisits").value||"1",10),
+      monthlyPrice:parseFloat(document.getElementById("contractPrice").value||"0"),
+      notes:document.getElementById("contractNotes").value.trim()})});
+    toast("وصل طلب عقد الصيانة "+data.contract.code+" وبانتظار إسناد مزود");await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+window.completeVisit=async function(id){
+  try{await api("/api/maintenance/visits/"+encodeURIComponent(id)+"/complete",{method:"POST",body:JSON.stringify({
+    partsAmount:parseFloat(document.getElementById("visit-parts-"+id)?.value||"0"),
+    partsMarginPercent:parseFloat(document.getElementById("visit-margin-"+id)?.value||"0")})});
+    toast("علّمنا الزيارة تمت وسجلنا قطع الغيار");await refreshRemote()}catch(e){toast(e.message)}
+};
+window.sendRequestMessage=async function(id){
+  const body=document.getElementById("msg-"+id)?.value.trim();
+  if(!body){toast("اكتب رسالتك");return}
+  try{await api("/api/requests/"+encodeURIComponent(id)+"/messages",{method:"POST",body:JSON.stringify({body})});
+    toast("انرسلت رسالتك داخل التطبيق");await refreshRemote()}catch(e){toast(e.message)}
+};
+window.confirmFinalAmount=async function(id){
+  const amount=parseFloat(prompt("أكّد قيمة الشغل النهائية بالريال:"));
+  if(!amount||amount<=0){toast("اكتب قيمة نهائية صحيحة");return}
+  try{const data=await api("/api/requests/"+encodeURIComponent(id)+"/confirm-amount",{method:"POST",body:JSON.stringify({finalAmount:amount})});
+    toast("حالة تأكيد القيمة: "+data.amountStatus);await refreshRemote()}catch(e){toast(e.message)}
+};
+window.reportOffPlatform=async function(id){
+  const details=prompt("وش صار؟ اكتب تفاصيل محاولة الخروج بره التطبيق:");
+  if(details===null)return;
+  try{await api("/api/requests/"+encodeURIComponent(id)+"/report-off-platform",{method:"POST",body:JSON.stringify({details})});
+    toast("وصل بلاغك للإدارة");await refreshRemote()}catch(e){toast(e.message)}
+};
+window.saveParts=async function(id){
+  try{await api("/api/requests/"+encodeURIComponent(id)+"/parts",{method:"POST",body:JSON.stringify({
+    partsAmount:parseFloat(document.getElementById("parts-"+id)?.value||"0"),
+    partsMarginPercent:parseFloat(document.getElementById("parts-margin-"+id)?.value||"0")})});
+    toast("سجلنا قطع الغيار وهامشها");await refreshRemote()}catch(e){toast(e.message)}
+};
 
 document.getElementById("claimProvider").addEventListener("click",async()=>{
   const phone=document.getElementById("claimPhone").value.trim();

@@ -22,6 +22,7 @@ sqlite.exec(readFileSync(new URL("../migrations/0003_notifications_verification_
 sqlite.exec(readFileSync(new URL("../migrations/0004_admin_roles_permissions.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0005_rate_limits_indexes.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0006_provider_activation_integrity.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0007_ads_maintenance.sql", import.meta.url), "utf8"));
 
 class Statement {
   constructor(sql) { this.sql = sql; this.values = []; }
@@ -50,7 +51,7 @@ async function call(path, options = {}) {
 }
 
 let r = await call("/health");
-assert.equal(r.status, 200); assert.equal(r.data.maxProviders, 6);
+assert.equal(r.status, 200); assert.equal(r.data.maxProviders, 12); // اختيار أحمد الصريح في 24 ديسمبر 2026
 
 
 // حساب إدارة باسم مستخدم وكلمة سر: الإعداد الأول محمي برمز الاسترداد فقط
@@ -145,7 +146,13 @@ assert.equal(r.data.customerRequests[0].quotes[0].portfolioUrl, "https://example
 r = await call("/api/bootstrap", { headers: { "x-provider-token": providerToken } });
 assert.ok(r.data.providerNotifications.some((n) => n.eventType === "quote_chosen"));
 
-r = await call(`/api/requests/${requestId}/rating`, { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: JSON.stringify({ stars: 5, completed: true }) });
+r = await call(`/api/requests/${requestId}/rating`, { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: JSON.stringify({ stars: 5, completed: true, finalAmount: 1800 }) });
+assert.equal(r.status, 409); // لا عمولة قبل تأكيد المزود لقيمة الشغل
+r = await call(`/api/requests/${requestId}/confirm-amount`, { method: "POST", headers: { "x-provider-token": providerToken }, body: JSON.stringify({ finalAmount: 1800 }) });
+assert.equal(r.status, 200);
+r = await call(`/api/requests/${requestId}/messages`, { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: JSON.stringify({ body: "تمام، نكمل داخل التطبيق. رقمي 0502222222" }) });
+assert.equal(r.status, 201); assert.equal(r.data.message.body.includes("0502222222"), false);
+r = await call(`/api/requests/${requestId}/rating`, { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: JSON.stringify({ stars: 5, completed: true, finalAmount: 1800 }) });
 assert.equal(r.status, 200);
 
 // فواتير وعمولة ودعم ولوحة أرقام ونسخة احتياطية
@@ -304,6 +311,9 @@ assert.ok(r.data.backup.tables.invoices.length >= 1);
     ["/api/admin/demo/seed", { method: "POST", body: "{}" }],
     ["/api/admin/settings", { method: "PUT", body: JSON.stringify({ paymentLink: "https://evil.example" }) }],
     [`/api/admin/providers/${provider.id}/approval`, { method: "PATCH", body: JSON.stringify({ approved: false }) }],
+    ["/api/admin/advertisements", { method: "POST", body: JSON.stringify({ kind: "banner", title: "إعلان", startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 86400000).toISOString() }) }],
+    ["/api/admin/maintenance/plans", { method: "POST", body: JSON.stringify({ name: "خطة", category: "حديد", monthlyPrice: 100 }) }],
+    ["/api/admin/settings", { method: "PUT", body: JSON.stringify({ maxProviders: 6 }) }],
   ]) {
     r = await call(attempt[0], { ...attempt[1], headers: { "x-admin-session": helperSession } });
     assert.equal(r.status, 403, attempt[0]);
@@ -341,6 +351,114 @@ assert.ok(r.data.backup.tables.invoices.length >= 1);
   assert.ok(r.data.audit.some((a) => a.action === "delete_admin_account"));
   assert.equal(JSON.stringify(r.data.audit).includes("temporary helper password"), false);
   assert.equal(JSON.stringify(r.data.audit).includes("reset helper password"), false);
+}
+
+// إعلانات موسومة + كسب صيانة + عقود وزيارات وقطع غيار + قياس إقفال
+{
+  const now = Date.now();
+  r = await call("/api/admin/advertisements", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ kind: "featured_provider", placement: "provider_directory", providerId: provider.id,
+      title: "ورشة مميزة", body: "إعلان اختبار", imageUrl: "https://example.com/ad.png",
+      linkUrl: "https://example.com", category: "حديد", city: "الرياض", price: 500,
+      startsAt: new Date(now - 60000).toISOString(), endsAt: new Date(now + 86400000).toISOString(), active: true }) });
+  assert.equal(r.status, 201); assert.equal(r.data.advertisement.label, "مميز");
+  const adId = r.data.advertisement.id;
+  r = await call("/api/admin/advertisements", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ kind: "banner", placement: "home", title: "رابط غلط", linkUrl: "http://example.com",
+      startsAt: new Date(now).toISOString(), endsAt: new Date(now + 86400000).toISOString() }) });
+  assert.equal(r.status, 400);
+  r = await call("/api/bootstrap");
+  assert.equal(r.data.advertisements.length, 1);
+  assert.match(r.data.advertisements[0].disclosure, /ما يغيّر ترتيب العروض العمياء/);
+  assert.equal(JSON.stringify(r.data.advertisements).includes("0501111111"), false);
+  r = await call(`/api/admin/advertisements/${adId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ active: false }) });
+  assert.equal(r.status, 200);
+  r = await call("/api/bootstrap");
+  assert.equal(r.data.advertisements.length, 0);
+
+  r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ maintenanceSettings: { visitFeeEnabled: true, visitFeeAmount: 100,
+      emergencyVisitFeeAmount: 200, deductVisitFeeOnCompletion: true, emergencySlaMinutes: 45 } }) });
+  assert.equal(r.status, 200); assert.equal(r.data.maintenanceSettings.emergencyVisitFeeAmount, 200);
+  r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ type: "صيانة", maintenanceUrgency: "طارئ", category: "حديد",
+      description: "باب ما يقفل", district: "النرجس" }) });
+  assert.equal(r.status, 201); assert.equal(r.data.request.visitFeeAmount, 200);
+  assert.equal(r.data.request.slaMinutes, 45); assert.ok(r.data.request.responseDueAt);
+  const maintenanceRequestId = r.data.request.id;
+  r = await call("/api/quotes", { method: "POST", headers: { "x-provider-token": providerToken },
+    body: JSON.stringify({ requestId: maintenanceRequestId, price: 1000, duration: "اليوم", warranty: "6 شهور",
+      partsAmount: 300, partsMarginPercent: 20 }) });
+  assert.equal(r.status, 201);
+  r = await call("/api/bootstrap", { headers: { authorization: `Bearer ${customerToken}` } });
+  const maintenanceRequest = r.data.customerRequests.find((x) => x.id === maintenanceRequestId);
+  assert.equal(maintenanceRequest.visitFeeAmount, 200);
+  assert.ok(maintenanceRequest.firstQuoteAt);
+  assert.equal(maintenanceRequest.quotes[0].partsAmount, 300);
+  assert.equal(maintenanceRequest.quotes[0].ratingCount, 1);
+  assert.equal(maintenanceRequest.quotes[0].completedJobs, 1);
+  const maintenanceQuoteId = maintenanceRequest.quotes[0].id;
+  r = await call(`/api/requests/${maintenanceRequestId}/choose`, { method: "POST",
+    headers: { authorization: `Bearer ${customerToken}` }, body: JSON.stringify({ quoteId: maintenanceQuoteId }) });
+  assert.equal(r.status, 200);
+  r = await call(`/api/requests/${maintenanceRequestId}/confirm-amount`, { method: "POST",
+    headers: { "x-provider-token": providerToken }, body: JSON.stringify({ finalAmount: 1000 }) });
+  assert.equal(r.status, 200);
+  r = await call(`/api/requests/${maintenanceRequestId}/rating`, { method: "POST",
+    headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ stars: 4, completed: true, finalAmount: 900 }) });
+  assert.equal(r.status, 409); // اختلاف قيمة يوقف العمولة
+  r = await call(`/api/requests/${maintenanceRequestId}/rating`, { method: "POST",
+    headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ stars: 4, completed: true, finalAmount: 1000 }) });
+  assert.equal(r.status, 200);
+  const maintenanceInvoice = sqlite.prepare("SELECT * FROM invoices WHERE request_id=? AND kind='commission'").get(maintenanceRequestId);
+  assert.equal(maintenanceInvoice.amount, 50); // 5% من القيمة المؤكدة
+  assert.match(maintenanceInvoice.notes, /رسوم زيارة 200.*مخصومة/);
+  assert.match(maintenanceInvoice.notes, /قطع غيار 300.*هامش مسجل 60/);
+  assert.equal(sqlite.prepare("SELECT visit_fee_status FROM requests WHERE id=?").get(maintenanceRequestId).visit_fee_status,
+    "مخصومة من قيمة الشغل");
+
+  r = await call("/api/admin/maintenance/plans", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ name: "صيانة منشآت", category: "حديد", city: "الرياض",
+      monthlyPrice: 1000, visitsPerMonth: 2, description: "زيارتان شهرياً" }) });
+  assert.equal(r.status, 201);
+  const planId = r.data.plan.id;
+  r = await call("/api/maintenance/contracts", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ planId, facilityName: "منشأة اختبار", category: "حديد", district: "النرجس" }) });
+  assert.equal(r.status, 201); assert.equal(r.data.contract.paymentMode, "provider_direct");
+  const contractId = r.data.contract.id;
+  r = await call(`/api/admin/maintenance/contracts/${contractId}`, { method: "PATCH",
+    headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ providerId: provider.id, status: "نشط", paymentStatus: "بانتظار التأكيد" }) });
+  assert.equal(r.status, 200);
+  r = await call(`/api/admin/maintenance/contracts/${contractId}/visits`, { method: "POST",
+    headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ scheduledAt: new Date(now + 86400000).toISOString(), notes: "فحص دوري" }) });
+  assert.equal(r.status, 201);
+  const visitId = r.data.visit.id;
+  r = await call(`/api/maintenance/visits/${visitId}/complete`, { method: "POST",
+    headers: { "x-provider-token": providerToken },
+    body: JSON.stringify({ partsAmount: 200, partsMarginPercent: 25, notes: "تم الفحص" }) });
+  assert.equal(r.status, 200);
+  r = await call(`/api/admin/maintenance/contracts/${contractId}/invoice`, { method: "POST",
+    headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.status, 201); assert.equal(r.data.invoice.amount, 50);
+  r = await call(`/api/admin/maintenance/contracts/${contractId}/invoice`, { method: "POST",
+    headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.status, 409);
+  r = await call("/api/bootstrap", { headers: { authorization: `Bearer ${customerToken}` } });
+  assert.equal(r.data.customerMaintenanceContracts[0].visits[0].partsMarginAmount, 50);
+  assert.equal(JSON.stringify(r.data.customerMaintenanceContracts).includes("0501111111"), false);
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
+  assert.equal(r.status, 200);
+  assert.ok(r.data.metrics.maintenance_requests >= 1);
+  assert.ok(r.data.metrics.emergency_requests >= 1);
+  assert.equal(r.data.metrics.active_contracts, 1);
+  assert.ok(r.data.metrics.avg_minutes_first_quote >= 0);
+  assert.ok(r.data.metrics.parts_margin_amount >= 110);
+  assert.equal(r.data.maintenanceSettings.paymentMode, "provider_direct");
 }
 
 r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession }, body: JSON.stringify({ maxProviders: 12 }) });

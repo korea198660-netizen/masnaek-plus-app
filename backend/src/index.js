@@ -109,13 +109,15 @@ async function providerAuth(request, env) {
 const ADMIN_PASSWORD_ITERATIONS = 100000;
 const ADMIN_PASSWORD_MAX_ITERATIONS = 100000;
 const ADMIN_SESSION_HOURS = 12;
-const ADMIN_PERMISSIONS = new Set(["providers", "requests", "invoices", "support", "settings"]);
+const ADMIN_PERMISSIONS = new Set(["providers", "requests", "invoices", "support", "settings", "ads", "maintenance"]);
 const ADMIN_PERMISSION_LABELS = {
   providers: "المزودون والاعتماد والتوثيق",
   requests: "الطلبات وإعادة الدعوة",
   invoices: "الفواتير والعمولات",
   support: "تذاكر الدعم",
   settings: "إعداد عدد المزودين لكل طلب",
+  ads: "الإعلانات والمزود المميز ورعاية التخصص",
+  maintenance: "الصيانة والعقود ورسوم الزيارة وقطع الغيار",
 };
 function parseAdminPermissions(value) {
   try {
@@ -382,7 +384,7 @@ function publicInvoice(v) {
   return { id: v.id, invoiceNo: v.invoice_no, providerId: v.provider_id, providerName: v.provider_name || null,
     requestId: v.request_id, kind: v.kind, amount: v.amount, currency: v.currency || "", status: v.status,
     paymentMethod: v.payment_method, paymentUrl: v.payment_url || "", dueAt: v.due_at, paidAt: v.paid_at,
-    notes: v.notes || "", createdAt: v.created_at };
+    notes: v.notes || "", sourceType: v.source_type || "", sourceId: v.source_id || "", sourcePeriod: v.source_period || "", grossAmount: v.gross_amount, commissionRate: v.commission_rate, createdAt: v.created_at };
 }
 async function providerInvoices(env, providerId) {
   try {
@@ -405,6 +407,106 @@ async function settingValue(env, key, fallback = "") {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key=?").bind(key).first();
     return row?.value ?? fallback;
   } catch { return fallback; }
+}
+function validHttpsUrl(value) {
+  const url = clean(value, 800);
+  return !url || /^https:\/\//i.test(url);
+}
+function moneyAmount(value, label = "المبلغ") {
+  const amount = Number(value ?? 0);
+  if (!Number.isFinite(amount) || amount < 0 || amount > 100000000) throw new HttpError(400, `حط ${label} صحيح`);
+  return Math.round(amount * 100) / 100;
+}
+function dateTimeValue(value, label) {
+  const text = clean(value, 40);
+  const time = Date.parse(text);
+  if (!text || Number.isNaN(time)) throw new HttpError(400, `${label} مو صالح`);
+  return new Date(time).toISOString().replace("T", " ").slice(0, 19); // صيغة SQLite حتى تقارن النوافذ الزمنية صح
+}
+async function maintenanceSettings(env) {
+  const [enabled, normal, emergency, deduct, emergencySla, normalSla] = await Promise.all([
+    settingValue(env, "maintenance_visit_fee_enabled", "0"),
+    settingValue(env, "maintenance_visit_fee_amount", "0"),
+    settingValue(env, "maintenance_emergency_visit_fee_amount", "0"),
+    settingValue(env, "maintenance_visit_fee_deduct_on_completion", "1"),
+    settingValue(env, "maintenance_emergency_sla_minutes", "60"),
+    settingValue(env, "normal_response_sla_minutes", "1440"),
+  ]);
+  return {
+    visitFeeEnabled: enabled === "1",
+    visitFeeAmount: Math.max(0, Number(normal || 0)),
+    emergencyVisitFeeAmount: Math.max(0, Number(emergency || 0)),
+    deductVisitFeeOnCompletion: deduct !== "0",
+    emergencySlaMinutes: Math.min(1440, Math.max(5, Number(emergencySla || 60))),
+    normalResponseSlaMinutes: Math.min(10080, Math.max(30, Number(normalSla || 1440))),
+    paymentMode: "provider_direct",
+    paymentNote: "الدفع الحين للمزود مباشرة، وعمولة المنصة بفاتورة على المزود. دفع المنصة جاهز مستقبلاً بعد بوابة رسمية.",
+  };
+}
+function publicAd(a) {
+  return { id: a.id, kind: a.kind, title: a.title, body: a.body || "", providerId: a.provider_id || null,
+    providerName: a.provider_name || null, imageUrl: a.image_url || "", linkUrl: a.link_url || "",
+    placement: a.placement, category: a.category || null, city: a.city || "الرياض",
+    startsAt: a.starts_at, endsAt: a.ends_at, price: a.price, currency: a.currency || "SAR",
+    active: !!a.active, label: a.kind === "featured_provider" ? "مميز" : "إعلان",
+    disclosure: "إعلان مدفوع، وما يغيّر ترتيب العروض العمياء ولا يعطي أولوية دعوة.",
+    createdAt: a.created_at, updatedAt: a.updated_at };
+}
+async function activeAdvertisements(env) {
+  try {
+    const rows = await env.DB.prepare(`SELECT a.*,p.name AS provider_name FROM advertisements a
+      LEFT JOIN providers p ON p.id=a.provider_id
+      WHERE a.active=1 AND a.starts_at<=datetime('now') AND a.ends_at>datetime('now')
+        AND (a.provider_id IS NULL OR (p.approved=1 AND COALESCE(p.account_activated,1)=1))
+      ORDER BY a.created_at DESC LIMIT 50`).all();
+    return (rows.results || []).map(publicAd);
+  } catch { return []; }
+}
+function publicMaintenancePlan(v) {
+  return { id: v.id, name: v.name, category: v.category, city: v.city, monthlyPrice: v.monthly_price,
+    currency: v.currency || "SAR", visitsPerMonth: v.visits_per_month, description: v.description || "",
+    active: !!v.active, createdAt: v.created_at };
+}
+async function activeMaintenancePlans(env) {
+  try {
+    const rows = await env.DB.prepare("SELECT * FROM maintenance_plans WHERE active=1 ORDER BY monthly_price ASC,created_at DESC LIMIT 50").all();
+    return (rows.results || []).map(publicMaintenancePlan);
+  } catch { return []; }
+}
+function publicMaintenanceContract(v) {
+  return { id: v.id, code: v.code, customerId: v.customer_id, customerName: v.customer_name || null,
+    customerPhone: v.customer_phone || null, providerId: v.provider_id || null, providerName: v.provider_name || null,
+    planId: v.plan_id || null, planName: v.plan_name || null, facilityName: v.facility_name,
+    category: v.category, city: v.city, district: v.district || "", monthlyPrice: v.monthly_price,
+    currency: v.currency || "SAR", visitsPerMonth: v.visits_per_month, startsAt: v.starts_at, endsAt: v.ends_at,
+    status: v.status, paymentStatus: v.payment_status, paymentMode: v.payment_mode, notes: v.notes || "",
+    createdAt: v.created_at, updatedAt: v.updated_at };
+}
+function publicMaintenanceVisit(v) {
+  return { id: v.id, contractId: v.contract_id, providerId: v.provider_id || null,
+    scheduledAt: v.scheduled_at, status: v.status, notes: v.notes || "",
+    partsAmount: v.parts_amount || 0, partsMarginAmount: v.parts_margin_amount || 0,
+    partsMarginPercent: v.parts_margin_percent || 0, completedAt: v.completed_at, createdAt: v.created_at };
+}
+async function maintenanceContractsFor(env, column, id, includeCustomer = false) {
+  try {
+    const rows = await env.DB.prepare(`SELECT c.*,cu.name AS customer_name,cu.phone AS customer_phone,
+      p.name AS provider_name,pl.name AS plan_name
+      FROM maintenance_contracts c JOIN customers cu ON cu.id=c.customer_id
+      LEFT JOIN providers p ON p.id=c.provider_id LEFT JOIN maintenance_plans pl ON pl.id=c.plan_id
+      WHERE c.${column}=? ORDER BY c.created_at DESC LIMIT 100`).bind(id).all();
+    const contracts = (rows.results || []).map((row) => {
+      const item = publicMaintenanceContract(row);
+      if (!includeCustomer) { delete item.customerName; delete item.customerPhone; }
+      return item;
+    });
+    for (const contract of contracts) {
+      const visits = await env.DB.prepare("SELECT * FROM maintenance_visits WHERE contract_id=? ORDER BY scheduled_at ASC LIMIT 100")
+        .bind(contract.id).all();
+      contract.visits = (visits.results || []).map(publicMaintenanceVisit);
+    }
+    return contracts;
+  } catch { return []; }
 }
 const PROVIDERS_SHEET_CSV_URL =
   "https://docs.google.com/spreadsheets/d/13zRzevtEIkaSZqC8BKh84H47H0q3ET8N/export?format=csv&gid=121035770";
@@ -531,6 +633,13 @@ function publicRequest(r) {
     id: r.id, code: r.code, type: r.request_type, category: r.category, description: r.description,
     dimensions: r.dimensions, district: r.district, photoDataUrl: r.photo_data_url || "",
     status: r.status, chosenQuoteId: r.chosen_quote_id, demo: !!r.is_demo, createdAt: r.created_at,
+    maintenanceUrgency: r.maintenance_urgency || "عادي", visitFeeAmount: r.visit_fee_amount || 0,
+    visitFeeDeductOnCompletion: !!r.visit_fee_deduct_on_completion,
+    visitFeeStatus: r.visit_fee_status || "غير مستحقة", paymentMode: r.payment_mode || "provider_direct",
+    responseDueAt: r.response_due_at || null, emergencySlaMinutes: r.emergency_sla_minutes || 0,
+    firstQuoteAt: r.first_quote_at || null, chosenAt: r.chosen_at || null, completedAt: r.completed_at || null,
+    finalAmount: r.final_amount, customerConfirmedAmount: r.customer_confirmed_amount,
+    providerConfirmedAmount: r.provider_confirmed_amount, amountStatus: r.amount_status || "بانتظار التأكيد",
   };
 }
 async function customerRequests(env, customerId) {
@@ -538,21 +647,34 @@ async function customerRequests(env, customerId) {
   const out = [];
   for (const r of requests.results || []) {
     const quotes = await env.DB.prepare(`
-      SELECT q.id,q.price,q.duration,q.warranty,q.is_demo,q.created_at,
+      SELECT q.id,q.price,q.duration,q.warranty,q.is_demo,q.created_at,q.parts_amount,q.parts_margin_amount,q.parts_margin_percent,
              CASE WHEN r.chosen_quote_id=q.id THEN p.name ELSE NULL END AS provider_name,
              CASE WHEN r.chosen_quote_id=q.id THEN p.phone ELSE NULL END AS provider_phone,
              CASE WHEN r.chosen_quote_id=q.id THEN p.district ELSE NULL END AS provider_district,
              p.verification_status AS verification_status,
+             (SELECT COUNT(*) FROM ratings rt WHERE rt.provider_id=p.id) AS rating_count,
+             (SELECT COALESCE(AVG(stars),0) FROM ratings rt WHERE rt.provider_id=p.id) AS rating_avg,
+             (SELECT COUNT(*) FROM requests rr JOIN quotes qq ON qq.id=rr.chosen_quote_id
+              WHERE qq.provider_id=p.id AND rr.status='مكتمل') AS completed_jobs,
              CASE WHEN r.chosen_quote_id=q.id THEN p.service_areas ELSE NULL END AS service_areas,
              CASE WHEN r.chosen_quote_id=q.id THEN p.portfolio_url ELSE NULL END AS portfolio_url
       FROM quotes q JOIN requests r ON r.id=q.request_id JOIN providers p ON p.id=q.provider_id
       WHERE q.request_id=? AND (p.approved=1 OR r.chosen_quote_id=q.id) ORDER BY q.price ASC`).bind(r.id).all();
     const rating = await env.DB.prepare("SELECT stars FROM ratings WHERE request_id=?").bind(r.id).first();
-    out.push({ ...publicRequest(r), rating: rating?.stars || 0, quotes: (quotes.results || []).map((q) => ({
+    let messages = [];
+    if (r.chosen_quote_id) {
+      try {
+        const rows = await env.DB.prepare("SELECT id,sender_type,body,created_at FROM request_messages WHERE request_id=? ORDER BY created_at ASC LIMIT 100").bind(r.id).all();
+        messages = (rows.results || []).map((m) => ({ id: m.id, senderType: m.sender_type, body: m.body, createdAt: m.created_at }));
+      } catch { messages = []; }
+    }
+    out.push({ ...publicRequest(r), rating: rating?.stars || 0, messages, quotes: (quotes.results || []).map((q) => ({
       id: q.id, price: q.price, duration: q.duration, warranty: q.warranty, demo: !!q.is_demo,
       providerName: q.provider_name, providerPhone: q.provider_phone, providerDistrict: q.provider_district,
       verified: q.verification_status === "موثق", verificationStatus: q.verification_status || "غير موثق",
-      serviceAreas: q.service_areas || "", portfolioUrl: q.portfolio_url || null,
+      ratingCount: q.rating_count || 0, ratingAverage: Math.round(Number(q.rating_avg || 0) * 10) / 10,
+      completedJobs: q.completed_jobs || 0,
+      serviceAreas: q.service_areas || "", portfolioUrl: q.portfolio_url || null, partsAmount: q.parts_amount || 0, partsMarginAmount: q.parts_margin_amount || 0, partsMarginPercent: q.parts_margin_percent || 0,
     })) });
   }
   return out;
@@ -560,8 +682,8 @@ async function customerRequests(env, customerId) {
 async function providerRequests(env, provider) {
   if (!provider.approved) return [];
   const rows = await env.DB.prepare(`
-    SELECT r.id,r.code,r.request_type,r.category,r.description,r.dimensions,r.district,r.photo_data_url,r.status,r.is_demo,r.created_at,
-           q.id AS my_quote_id,q.price AS my_price,q.duration AS my_duration,q.warranty AS my_warranty
+    SELECT r.*,
+           q.id AS my_quote_id,q.price AS my_price,q.duration AS my_duration,q.warranty AS my_warranty,q.parts_amount AS my_parts_amount,q.parts_margin_amount AS my_parts_margin_amount,q.parts_margin_percent AS my_parts_margin_percent
     FROM request_invitations i
     JOIN requests r ON r.id=i.request_id
     LEFT JOIN quotes q ON q.request_id=r.id AND q.provider_id=i.provider_id
@@ -569,20 +691,30 @@ async function providerRequests(env, provider) {
     ORDER BY r.created_at DESC LIMIT 100`).bind(provider.id).all();
   return (rows.results || []).map((r) => ({ ...publicRequest(r), myQuote: r.my_quote_id ? {
     id: r.my_quote_id, price: r.my_price, duration: r.my_duration, warranty: r.my_warranty,
+    partsAmount: r.my_parts_amount || 0, partsMarginAmount: r.my_parts_margin_amount || 0, partsMarginPercent: r.my_parts_margin_percent || 0,
   } : null }));
 }
 
 async function providerChosenRequests(env, provider) {
   const rows = await env.DB.prepare(`
-    SELECT r.id,r.code,r.request_type,r.category,r.description,r.dimensions,r.district,r.photo_data_url,r.status,r.is_demo,r.created_at,
+    SELECT r.*,
            c.name AS customer_name,c.phone AS customer_phone,
-           q.id AS my_quote_id,q.price AS my_price,q.duration AS my_duration,q.warranty AS my_warranty
+           q.id AS my_quote_id,q.price AS my_price,q.duration AS my_duration,q.warranty AS my_warranty,q.parts_amount AS my_parts_amount,q.parts_margin_amount AS my_parts_margin_amount,q.parts_margin_percent AS my_parts_margin_percent
     FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id AND q.provider_id=?
     JOIN customers c ON c.id=r.customer_id
     ORDER BY r.created_at DESC LIMIT 100`).bind(provider.id).all();
-  return (rows.results || []).map((r) => ({ ...publicRequest(r),
+  const out = [];
+  for (const r of rows.results || []) {
+    let messages = [];
+    try {
+      const msg = await env.DB.prepare("SELECT id,sender_type,body,created_at FROM request_messages WHERE request_id=? ORDER BY created_at ASC LIMIT 100").bind(r.id).all();
+      messages = (msg.results || []).map((m) => ({ id: m.id, senderType: m.sender_type, body: m.body, createdAt: m.created_at }));
+    } catch { messages = []; }
+    out.push({ ...publicRequest(r), messages,
     customerName: r.customer_name, customerPhone: r.customer_phone,
-    myQuote: { id: r.my_quote_id, price: r.my_price, duration: r.my_duration, warranty: r.my_warranty } }));
+    myQuote: { id: r.my_quote_id, price: r.my_price, duration: r.my_duration, warranty: r.my_warranty, partsAmount: r.my_parts_amount || 0, partsMarginAmount: r.my_parts_margin_amount || 0, partsMarginPercent: r.my_parts_margin_percent || 0 } });
+  }
+  return out;
 }
 
 export default {
@@ -602,6 +734,9 @@ export default {
         const result = { ok: true, maxProviders: await maxProviders(env), paymentLink: "",
           customer: null, provider: null, customerRequests: [], providerRequests: [], providerChosenRequests: [],
           customerNotifications: [], providerNotifications: [], providerInvoices: [], supportTickets: [],
+          advertisements: await activeAdvertisements(env), maintenanceSettings: await maintenanceSettings(env),
+          maintenancePlans: await activeMaintenancePlans(env), customerMaintenanceContracts: [],
+          providerMaintenanceContracts: [],
           invalidCustomerSession: false, invalidProviderSession: false };
         if (bearer(request)) {
           try {
@@ -609,6 +744,7 @@ export default {
             result.customerRequests = await customerRequests(env, result.customer.id);
             result.customerNotifications = await listNotifications(env, "customer", result.customer.id);
             result.supportTickets = await myTickets(env, "customer", result.customer.id);
+            result.customerMaintenanceContracts = await maintenanceContractsFor(env, "customer_id", result.customer.id);
           } catch (e) {
             // جلسة عميل قديمة/محذوفة لا تكسر bootstrap ولا لوحة الإدارة؛
             // الواجهة تمسح الرمز المنتهي وتكمل كزائر.
@@ -624,6 +760,7 @@ export default {
             result.paymentLink = await settingValue(env, "payment_link", "");
             result.providerNotifications = await listNotifications(env, "provider", result.provider.id);
             result.providerInvoices = await providerInvoices(env, result.provider.id);
+            result.providerMaintenanceContracts = await maintenanceContractsFor(env, "provider_id", result.provider.id, true);
             result.supportTickets = [...result.supportTickets, ...(await myTickets(env, "provider", result.provider.id))];
           } catch (e) {
             if (!(e instanceof HttpError) || e.status !== 401) throw e;
@@ -697,16 +834,38 @@ export default {
         if (!TYPES.has(body.type) || !CATEGORIES.has(body.category)) throw new HttpError(400, "نوع الطلب أو التخصص مو صالح");
         const photo = clean(body.photoDataUrl, 900_000);
         if (photo && !/^data:image\/(png|jpeg|jpg|webp);base64,/.test(photo)) throw new HttpError(400, "صيغة الصورة مو مدعومة");
+        const urgency = body.type === "صيانة" ? clean(body.maintenanceUrgency, 20) || "عادي" : "عادي";
+        if (!["عادي", "طارئ"].includes(urgency)) throw new HttpError(400, "اختر صيانة عادية أو طارئة");
+        const mSettings = await maintenanceSettings(env);
+        const visitFee = body.type === "صيانة" && mSettings.visitFeeEnabled
+          ? (urgency === "طارئ" ? mSettings.emergencyVisitFeeAmount : mSettings.visitFeeAmount) : 0;
+        const slaMinutes = body.type === "صيانة" && urgency === "طارئ"
+          ? mSettings.emergencySlaMinutes : mSettings.normalResponseSlaMinutes;
+        const responseDueAt = new Date(Date.now() + slaMinutes * 60000).toISOString();
         const id = crypto.randomUUID();
         const code = "MP-" + Math.floor(1000 + Math.random() * 9000) + "-" + id.slice(0, 4).toUpperCase();
-        await env.DB.prepare(`INSERT INTO requests(id,code,customer_id,request_type,category,description,dimensions,district,photo_data_url,is_demo)
-          VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, code, customer.id, body.type, body.category, maskContactLeaks(body.description, 2000),
-          maskContactLeaks(body.dimensions, 200), clean(body.district, 200), photo || null, customer.is_demo ? 1 : 0).run();
+        try {
+          await env.DB.prepare(`INSERT INTO requests(id,code,customer_id,request_type,category,description,dimensions,district,photo_data_url,is_demo,
+            maintenance_urgency,visit_fee_amount,visit_fee_deduct_on_completion,visit_fee_status,payment_mode,
+            response_due_at,emergency_sla_minutes)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, code, customer.id, body.type, body.category, maskContactLeaks(body.description, 2000),
+            maskContactLeaks(body.dimensions, 200), clean(body.district, 200), photo || null, customer.is_demo ? 1 : 0,
+            urgency, visitFee, visitFee > 0 && mSettings.deductVisitFeeOnCompletion ? 1 : 0,
+            visitFee > 0 ? "مستحقة للمزود مباشرة" : "غير مستحقة", "provider_direct",
+            responseDueAt, body.type === "صيانة" && urgency === "طارئ" ? slaMinutes : 0).run();
+        } catch (e) {
+          if (!String(e).includes("maintenance_urgency")) throw e;
+          await env.DB.prepare(`INSERT INTO requests(id,code,customer_id,request_type,category,description,dimensions,district,photo_data_url,is_demo)
+            VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, code, customer.id, body.type, body.category, maskContactLeaks(body.description, 2000),
+            maskContactLeaks(body.dimensions, 200), clean(body.district, 200), photo || null, customer.is_demo ? 1 : 0).run();
+        }
         const invitedIds = await inviteProviders(env, { id, category: body.category, is_demo: customer.is_demo ? 1 : 0 });
-        for (const pid of invitedIds) await notify(env, "provider", pid, "new_request", "وصلك طلب جديد للتسعير الأعمى", `${code} — ${body.type} ${body.category}`, id);
+        for (const pid of invitedIds) await notify(env, "provider", pid, "new_request",
+          urgency === "طارئ" ? "طلب صيانة طارئ يحتاج رد سريع" : "وصلك طلب جديد للتسعير الأعمى",
+          `${code} — ${body.type} ${body.category} — هدف أول رد ${slaMinutes} دقيقة`, id);
         await notify(env, "admin", "", "new_request", "طلب جديد", `${code} — ${body.type} ${body.category} — مدعوون: ${invitedIds.length}`, id);
         await logEvent(env, "request_created", "request", id, code);
-        return json({ ok: true, request: { id, code, invited: invitedIds.length } }, 201, origin);
+        return json({ ok: true, request: { id, code, invited: invitedIds.length, maintenanceUrgency: urgency, visitFeeAmount: visitFee, paymentMode: "provider_direct", responseDueAt, slaMinutes } }, 201, origin);
       }
       if (request.method === "POST" && path === "/api/quotes") {
         const provider = await providerAuth(request, env);
@@ -715,24 +874,32 @@ export default {
         const price = Number(body.price);
         if (!Number.isFinite(price) || price <= 0 || price > 100000000) throw new HttpError(400, "حط سعر صحيح");
         if (!clean(body.duration, 120) || !clean(body.warranty, 200)) throw new HttpError(400, "اكتب مدة التنفيذ والضمان مع عرضك");
+        const partsAmount = moneyAmount(body.partsAmount || 0, "قيمة قطع الغيار");
+        const partsMarginPercent = Number(body.partsMarginPercent || 0);
+        if (!Number.isFinite(partsMarginPercent) || partsMarginPercent < 0 || partsMarginPercent > 1000) throw new HttpError(400, "نسبة هامش قطع الغيار مو صالحة");
+        const partsMarginAmount = body.partsMarginAmount === undefined
+          ? Math.round(partsAmount * partsMarginPercent) / 100
+          : moneyAmount(body.partsMarginAmount, "هامش قطع الغيار");
         const invited = await env.DB.prepare(`SELECT r.id,r.is_demo,r.customer_id,r.code FROM request_invitations i JOIN requests r ON r.id=i.request_id
           WHERE i.request_id=? AND i.provider_id=? AND r.chosen_quote_id IS NULL AND r.status='بانتظار العروض'`)
           .bind(body.requestId, provider.id).first();
         if (!invited) throw new HttpError(403, "هالطلب مو متاح لهالمزود");
         const id = crypto.randomUUID();
         try {
-          const inserted = await env.DB.prepare(`INSERT INTO quotes(id,request_id,provider_id,price,duration,warranty,is_demo)
-            SELECT ?,?,?,?,?,?,? WHERE EXISTS (
+          const inserted = await env.DB.prepare(`INSERT INTO quotes(id,request_id,provider_id,price,duration,warranty,is_demo,parts_amount,parts_margin_amount,parts_margin_percent)
+            SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS (
               SELECT 1 FROM request_invitations i JOIN requests r ON r.id=i.request_id
               WHERE i.request_id=? AND i.provider_id=? AND r.chosen_quote_id IS NULL AND r.status='بانتظار العروض')`)
             .bind(id, body.requestId, provider.id, price, maskContactLeaks(body.duration, 120), maskContactLeaks(body.warranty, 200),
-              invited.is_demo || provider.is_demo ? 1 : 0, body.requestId, provider.id).run();
+              invited.is_demo || provider.is_demo ? 1 : 0, partsAmount, partsMarginAmount, partsMarginPercent,
+              body.requestId, provider.id).run();
           if (!inserted.meta?.changes) throw new HttpError(409, "الطلب أُغلق أو تم اختيار عرض قبل وصول عرضك");
         } catch (e) {
           if (e instanceof HttpError) throw e;
           if (String(e).includes("UNIQUE")) throw new HttpError(409, "قدّمت عرض على هالطلب من قبل");
           throw e;
         }
+        try { await env.DB.prepare("UPDATE requests SET first_quote_at=COALESCE(first_quote_at,datetime('now')) WHERE id=?").bind(body.requestId).run(); } catch {}
         await notify(env, "customer", invited.customer_id, "new_quote", "وصلك عرض أعمى جديد", `طلبك ${invited.code} — قارن العروض واختر الأنسب`, body.requestId);
         await logEvent(env, "quote_submitted", "quote", id, invited.code);
         return json({ ok: true, quote: { id } }, 201, origin);
@@ -745,12 +912,14 @@ export default {
           JOIN providers p ON p.id=q.provider_id WHERE q.id=? AND q.request_id=? AND r.customer_id=? AND r.chosen_quote_id IS NULL AND p.approved=1`)
           .bind(body.quoteId, choose[1], customer.id).first();
         if (!quote) throw new HttpError(404, "العرض مو موجود أو تم الاختيار من قبل");
-        const chosen = await env.DB.prepare(`UPDATE requests SET chosen_quote_id=?,status='تم اختيار مزود',updated_at=datetime('now')
+        const chosen = await env.DB.prepare(`UPDATE requests SET chosen_quote_id=?,status='تم اختيار مزود',
+          chosen_at=datetime('now'),final_amount=(SELECT price FROM quotes WHERE id=?),updated_at=datetime('now')
           WHERE id=? AND customer_id=? AND chosen_quote_id IS NULL`)
-          .bind(body.quoteId, choose[1], customer.id).run();
+          .bind(body.quoteId, body.quoteId, choose[1], customer.id).run();
         if (!chosen.meta?.changes) throw new HttpError(409, "تم اختيار عرض من قبل، حدّث الصفحة وشوف النتيجة");
         await notify(env, "provider", quote.provider_id, "quote_chosen", "تم اختيار عرضك", `طلب ${quote.code} — ظهرت بيانات التواصل بينك وبين العميل الحين`, choose[1]);
         await notify(env, "admin", "", "quote_chosen", "تم اختيار عرض", `طلب ${quote.code}`, choose[1]);
+        try { await env.DB.prepare(`UPDATE requests SET visit_fee_status=CASE WHEN visit_fee_amount>0 THEN 'مستحقة للمزود مباشرة' ELSE visit_fee_status END WHERE id=?`).bind(choose[1]).run(); } catch {}
         await logEvent(env, "quote_chosen", "request", choose[1], quote.code);
         return json({ ok: true }, 200, origin);
       }
@@ -761,28 +930,58 @@ export default {
         const stars = Number(body.stars);
         if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new HttpError(400, "التقييم من 1 إلى 5");
         if (body.completed !== true) throw new HttpError(400, "أكّد اكتمال الشغل أولاً قبل التقييم");
-        const row = await env.DB.prepare(`SELECT r.id,r.is_demo,r.status,q.provider_id,q.price,p.created_at AS provider_created_at
+        const confirmedFinalAmount = moneyAmount(body.finalAmount, "قيمة الشغل النهائية");
+        if (confirmedFinalAmount <= 0) throw new HttpError(400, "أكّد قيمة الشغل النهائية قبل التقييم والعمولة");
+        const row = await env.DB.prepare(`SELECT r.id,r.is_demo,r.status,r.request_type,r.visit_fee_amount,r.visit_fee_deduct_on_completion,
+          q.provider_id,q.price,q.parts_amount,q.parts_margin_amount,q.parts_margin_percent,
+          r.customer_confirmed_amount,r.provider_confirmed_amount,r.amount_status,p.created_at AS provider_created_at
           FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id JOIN providers p ON p.id=q.provider_id
           WHERE r.id=? AND r.customer_id=?`).bind(rating[1], customer.id).first();
         if (!row) throw new HttpError(404, "اختر عرض أولاً قبل التقييم");
+        if (row.provider_confirmed_amount == null) {
+          throw new HttpError(409, "المزود لازم يؤكد قيمة الشغل النهائية أولاً، وبعدها قيّم ونسجل العمولة على القيمة المؤكدة");
+        }
+        if (Math.abs(Number(row.provider_confirmed_amount) - confirmedFinalAmount) > 0.01) {
+          await env.DB.prepare(`UPDATE requests SET customer_confirmed_amount=?,amount_status='فيه اختلاف يحتاج مراجعة الإدارة',updated_at=datetime('now') WHERE id=?`)
+            .bind(confirmedFinalAmount, row.id).run();
+          await notify(env, "admin", "", "amount_mismatch", "اختلاف بقيمة الشغل", `طلب ${row.id} يحتاج مراجعة قبل العمولة`, row.id);
+          throw new HttpError(409, "قيمة الشغل اللي أكدتها تختلف عن قيمة المزود، أرسلناها لمراجعة الإدارة وما سجلنا عمولة بعد");
+        }
         const existingRating = await env.DB.prepare("SELECT id FROM ratings WHERE request_id=?").bind(row.id).first();
         if (existingRating) throw new HttpError(409, "قيّمت هالطلب من قبل، تواصل مع الدعم إذا تحتاج تصحيح");
         await env.DB.prepare(`INSERT INTO ratings(id,request_id,customer_id,provider_id,stars,is_demo) VALUES (?,?,?,?,?,?)`)
           .bind(crypto.randomUUID(), row.id, customer.id, row.provider_id, stars, row.is_demo).run();
-        await env.DB.prepare("UPDATE requests SET status='مكتمل',updated_at=datetime('now') WHERE id=?").bind(row.id).run();
+        await env.DB.prepare(`UPDATE requests SET status='مكتمل',completed_at=datetime('now'),
+          final_amount=?,customer_confirmed_amount=?,amount_status='مؤكدة من الطرفين',
+          visit_fee_status=CASE WHEN visit_fee_amount>0 AND visit_fee_deduct_on_completion=1 THEN 'مخصومة من قيمة الشغل' ELSE visit_fee_status END,
+          updated_at=datetime('now') WHERE id=?`).bind(confirmedFinalAmount, confirmedFinalAmount, row.id).run();
         if (!row.is_demo) {
           try {
             const ageDays = (Date.now() - Date.parse(row.provider_created_at || new Date().toISOString())) / 86400000;
             const rate = ageDays <= 31 ? 0.05 : 0.03;
-            const amount = Math.round(Number(row.price || 0) * rate * 100) / 100;
+            const amount = Math.round(confirmedFinalAmount * rate * 100) / 100;
             if (amount > 0) {
               const invoiceId = crypto.randomUUID();
               const invoiceNo = "INV-" + new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + invoiceId.slice(0, 6).toUpperCase();
-              const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
-                (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,notes)
-                VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(invoiceId, invoiceNo, row.provider_id, row.id, "commission", amount,
-                "SAR", "manual", await settingValue(env, "payment_link", ""),
-                `عمولة ${rate * 100}% من طلب مكتمل`).run();
+              const visitNote = Number(row.visit_fee_amount || 0) > 0
+                ? `؛ رسوم زيارة ${row.visit_fee_amount} ر.س ${row.visit_fee_deduct_on_completion ? "مخصومة من قيمة الشغل" : "مستحقة للمزود مباشرة"}` : "";
+              const partsNote = Number(row.parts_amount || 0) > 0
+                ? `؛ قطع غيار ${row.parts_amount} ر.س وهامش مسجل ${row.parts_margin_amount || 0} ر.س` : "";
+              let inserted;
+              try {
+                inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
+                  (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,notes,source_type,source_id,source_period,gross_amount,commission_rate)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(invoiceId, invoiceNo, row.provider_id, row.id, "commission", amount,
+                  "SAR", "manual", await settingValue(env, "payment_link", ""),
+                  `عمولة ${rate * 100}% من طلب مكتمل${visitNote}${partsNote}; الدفع للمزود مباشرة والعمولة بفاتورة`,
+                  "request", row.id, "", confirmedFinalAmount, rate * 100).run();
+              } catch {
+                inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
+                  (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,notes)
+                  VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(invoiceId, invoiceNo, row.provider_id, row.id, "commission", amount,
+                  "SAR", "manual", await settingValue(env, "payment_link", ""),
+                  `عمولة ${rate * 100}% من طلب مكتمل${visitNote}${partsNote}`).run();
+              }
               if (inserted.meta?.changes) await notify(env, "provider", row.provider_id, "invoice", "عندك فاتورة عمولة جديدة", `${invoiceNo} — المبلغ ${amount} SAR`);
             }
           } catch { /* الفواتير قبل migration 0003/0006 لا تكسر التقييم */ }
@@ -792,6 +991,153 @@ export default {
         return json({ ok: true }, 200, origin);
       }
 
+      const confirmAmount = path.match(/^\/api\/requests\/([^/]+)\/confirm-amount$/);
+      if (request.method === "POST" && confirmAmount) {
+        const body = await bodyJson(request);
+        const amount = moneyAmount(body.finalAmount, "قيمة الشغل النهائية");
+        if (amount <= 0) throw new HttpError(400, "أكّد قيمة الشغل النهائية");
+        if (bearer(request)) {
+          const customer = await customerAuth(request, env);
+          const row = await env.DB.prepare(`SELECT r.id,r.provider_confirmed_amount FROM requests r
+            WHERE r.id=? AND r.customer_id=? AND r.chosen_quote_id IS NOT NULL`).bind(confirmAmount[1], customer.id).first();
+          if (!row) throw new HttpError(404, "الطلب مو موجود أو ما اخترت عرض بعد");
+          const mismatch = row.provider_confirmed_amount != null && Math.abs(Number(row.provider_confirmed_amount) - amount) > 0.01;
+          await env.DB.prepare(`UPDATE requests SET customer_confirmed_amount=?,
+            final_amount=CASE WHEN provider_confirmed_amount IS NOT NULL AND ABS(provider_confirmed_amount-?)<=0.01 THEN ? ELSE final_amount END,
+            amount_status=?,updated_at=datetime('now') WHERE id=?`)
+            .bind(amount, amount, amount, mismatch ? "فيه اختلاف يحتاج مراجعة الإدارة" : (row.provider_confirmed_amount != null ? "مؤكدة من الطرفين" : "بانتظار التأكيد"), row.id).run();
+          if (mismatch) await notify(env, "admin", "", "amount_mismatch", "اختلاف بقيمة الشغل", `طلب ${row.id} يحتاج مراجعة`, row.id);
+          return json({ ok: true, amountStatus: mismatch ? "فيه اختلاف يحتاج مراجعة الإدارة" : "بانتظار التأكيد" }, 200, origin);
+        }
+        const provider = await providerAuth(request, env);
+        const row = await env.DB.prepare(`SELECT r.id,r.customer_id,r.customer_confirmed_amount FROM requests r
+          JOIN quotes q ON q.id=r.chosen_quote_id WHERE r.id=? AND q.provider_id=?`).bind(confirmAmount[1], provider.id).first();
+        if (!row) throw new HttpError(403, "تأكيد القيمة للمزود المختار بس");
+        const mismatch = row.customer_confirmed_amount != null && Math.abs(Number(row.customer_confirmed_amount) - amount) > 0.01;
+        await env.DB.prepare(`UPDATE requests SET provider_confirmed_amount=?,
+          final_amount=CASE WHEN customer_confirmed_amount IS NOT NULL AND ABS(customer_confirmed_amount-?)<=0.01 THEN ? ELSE final_amount END,
+          amount_status=?,updated_at=datetime('now') WHERE id=?`)
+          .bind(amount, amount, amount, mismatch ? "فيه اختلاف يحتاج مراجعة الإدارة" : (row.customer_confirmed_amount != null ? "مؤكدة من الطرفين" : "بانتظار التأكيد"), row.id).run();
+        await notify(env, "customer", row.customer_id, "amount_confirmation", "المزود أكد قيمة الشغل",
+          `القيمة ${amount} ر.س، أكدها من طلبك قبل التقييم حتى تنحسب العمولة صح`, row.id);
+        if (mismatch) await notify(env, "admin", "", "amount_mismatch", "اختلاف بقيمة الشغل", `طلب ${row.id} يحتاج مراجعة`, row.id);
+        return json({ ok: true, amountStatus: mismatch ? "فيه اختلاف يحتاج مراجعة الإدارة" : "بانتظار التأكيد" }, 200, origin);
+      }
+      const requestMessage = path.match(/^\/api\/requests\/([^/]+)\/messages$/);
+      if (request.method === "POST" && requestMessage) {
+        await assertRateLimit(env, request, "request_message", 60, 60);
+        const body = await bodyJson(request);
+        const text = maskContactLeaks(body.body, 1000);
+        if (!text) throw new HttpError(400, "اكتب رسالتك");
+        let senderType = "", senderId = "", recipientType = "", recipientId = "";
+        if (bearer(request)) {
+          const customer = await customerAuth(request, env);
+          const row = await env.DB.prepare(`SELECT r.id,q.provider_id FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id
+            WHERE r.id=? AND r.customer_id=?`).bind(requestMessage[1], customer.id).first();
+          if (!row) throw new HttpError(403, "المحادثة تفتح بعد اختيار العرض بس");
+          senderType = "customer"; senderId = customer.id; recipientType = "provider"; recipientId = row.provider_id;
+        } else {
+          const provider = await providerAuth(request, env);
+          const row = await env.DB.prepare(`SELECT r.id,r.customer_id FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id
+            WHERE r.id=? AND q.provider_id=?`).bind(requestMessage[1], provider.id).first();
+          if (!row) throw new HttpError(403, "المحادثة للمزود المختار بس");
+          senderType = "provider"; senderId = provider.id; recipientType = "customer"; recipientId = row.customer_id;
+        }
+        const id = crypto.randomUUID();
+        try {
+          await env.DB.prepare("INSERT INTO request_messages(id,request_id,sender_type,sender_id,body) VALUES (?,?,?,?,?)")
+            .bind(id, requestMessage[1], senderType, senderId, text).run();
+        } catch { throw new HttpError(503, "محادثة الطلب بانتظار migration 0007"); }
+        await notify(env, recipientType, recipientId, "request_message", "رسالة جديدة داخل طلبك", "افتح الطلب ورد من داخل التطبيق", requestMessage[1]);
+        return json({ ok: true, message: { id, senderType, body: text } }, 201, origin);
+      }
+      const offPlatform = path.match(/^\/api\/requests\/([^/]+)\/report-off-platform$/);
+      if (request.method === "POST" && offPlatform) {
+        const body = await bodyJson(request);
+        let reporterType = "", reporterId = "";
+        if (bearer(request)) { const c = await customerAuth(request, env); reporterType = "customer"; reporterId = c.id; }
+        else { const pr = await providerAuth(request, env); reporterType = "provider"; reporterId = pr.id; }
+        const id = crypto.randomUUID();
+        try {
+          await env.DB.prepare("INSERT INTO off_platform_reports(id,request_id,reporter_type,reporter_id,details) VALUES (?,?,?,?,?)")
+            .bind(id, offPlatform[1], reporterType, reporterId, maskContactLeaks(body.details, 1000)).run();
+        } catch { throw new HttpError(503, "تقارير الخروج بره التطبيق بانتظار migration 0007"); }
+        await notify(env, "admin", "", "off_platform_report", "بلاغ خروج بره التطبيق", `طلب ${offPlatform[1]}`, offPlatform[1]);
+        return json({ ok: true, report: { id, status: "جديد" } }, 201, origin);
+      }
+      if (request.method === "POST" && path === "/api/maintenance/contracts") {
+        await assertRateLimit(env, request, "maintenance_contract", 20, 60);
+        const customer = await customerAuth(request, env);
+        const body = await bodyJson(request); requireFields(body, ["facilityName", "category"]);
+        if (!CATEGORIES.has(body.category)) throw new HttpError(400, "التخصص مو صالح");
+        let plan = null;
+        if (body.planId) {
+          try { plan = await env.DB.prepare("SELECT * FROM maintenance_plans WHERE id=? AND active=1").bind(clean(body.planId, 80)).first(); }
+          catch { throw new HttpError(503, "عقود الصيانة بانتظار migration 0007"); }
+          if (!plan) throw new HttpError(404, "خطة الصيانة مو موجودة أو موقوفة");
+          if (plan.category !== body.category) throw new HttpError(400, "الخطة ما تناسب التخصص المختار");
+        }
+        const monthlyPrice = plan ? Number(plan.monthly_price) : moneyAmount(body.monthlyPrice, "قيمة العقد الشهري");
+        const visits = plan ? Number(plan.visits_per_month) : Number(body.visitsPerMonth || 1);
+        if (!Number.isInteger(visits) || visits < 1 || visits > 31) throw new HttpError(400, "عدد الزيارات الشهرية مو صالح");
+        const id = crypto.randomUUID();
+        const code = "MC-" + id.slice(0, 6).toUpperCase();
+        try {
+          await env.DB.prepare(`INSERT INTO maintenance_contracts
+            (id,code,customer_id,plan_id,facility_name,category,city,district,monthly_price,currency,visits_per_month,notes)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, code, customer.id, plan?.id || null,
+            maskContactLeaks(body.facilityName, 160), body.category, clean(body.city, 80) || plan?.city || "الرياض",
+            clean(body.district, 160), monthlyPrice, plan?.currency || "SAR", visits,
+            maskContactLeaks(body.notes, 500)).run();
+        } catch (e) {
+          if (String(e).includes("maintenance_contracts")) throw new HttpError(503, "عقود الصيانة بانتظار migration 0007");
+          throw e;
+        }
+        await notify(env, "admin", "", "maintenance_contract", "طلب عقد صيانة شهري جديد", `${code} — ${body.category}`);
+        await logEvent(env, "maintenance_contract_requested", "maintenance_contract", id, code);
+        return json({ ok: true, contract: { id, code, status: "بانتظار التفعيل", paymentStatus: "غير مدفوعة", paymentMode: "provider_direct" } }, 201, origin);
+      }
+      const partsRecord = path.match(/^\/api\/requests\/([^/]+)\/parts$/);
+      if (request.method === "POST" && partsRecord) {
+        const provider = await providerAuth(request, env);
+        const body = await bodyJson(request);
+        const partsAmount = moneyAmount(body.partsAmount || 0, "قيمة قطع الغيار");
+        const partsMarginPercent = Number(body.partsMarginPercent || 0);
+        if (!Number.isFinite(partsMarginPercent) || partsMarginPercent < 0 || partsMarginPercent > 1000) throw new HttpError(400, "نسبة هامش قطع الغيار مو صالحة");
+        const partsMarginAmount = body.partsMarginAmount === undefined
+          ? Math.round(partsAmount * partsMarginPercent) / 100
+          : moneyAmount(body.partsMarginAmount, "هامش قطع الغيار");
+        let result;
+        try {
+          result = await env.DB.prepare(`UPDATE quotes SET parts_amount=?,parts_margin_amount=?,parts_margin_percent=?
+            WHERE provider_id=? AND id=(SELECT chosen_quote_id FROM requests WHERE id=?)`)
+            .bind(partsAmount, partsMarginAmount, partsMarginPercent, provider.id, partsRecord[1]).run();
+        } catch { throw new HttpError(503, "تسجيل قطع الغيار بانتظار migration 0007"); }
+        if (!result.meta?.changes) throw new HttpError(403, "تسجيل قطع الغيار للمزود المختار بس");
+        await logEvent(env, "parts_recorded", "request", partsRecord[1], `${partsAmount}/${partsMarginAmount}`);
+        return json({ ok: true, partsAmount, partsMarginAmount, partsMarginPercent }, 200, origin);
+      }
+      const visitDone = path.match(/^\/api\/maintenance\/visits\/([^/]+)\/complete$/);
+      if (request.method === "POST" && visitDone) {
+        const provider = await providerAuth(request, env);
+        const body = await bodyJson(request);
+        const partsAmount = moneyAmount(body.partsAmount || 0, "قيمة قطع الغيار");
+        const partsMarginPercent = Number(body.partsMarginPercent || 0);
+        if (!Number.isFinite(partsMarginPercent) || partsMarginPercent < 0 || partsMarginPercent > 1000) throw new HttpError(400, "نسبة هامش قطع الغيار مو صالحة");
+        const partsMarginAmount = body.partsMarginAmount === undefined
+          ? Math.round(partsAmount * partsMarginPercent) / 100
+          : moneyAmount(body.partsMarginAmount, "هامش قطع الغيار");
+        let result;
+        try {
+          result = await env.DB.prepare(`UPDATE maintenance_visits SET status='تمت',completed_at=datetime('now'),
+            notes=?,parts_amount=?,parts_margin_amount=?,parts_margin_percent=?,updated_at=datetime('now')
+            WHERE id=? AND provider_id=? AND status='مجدولة'`)
+            .bind(maskContactLeaks(body.notes, 500), partsAmount, partsMarginAmount, partsMarginPercent, visitDone[1], provider.id).run();
+        } catch { throw new HttpError(503, "زيارات الصيانة بانتظار migration 0007"); }
+        if (!result.meta?.changes) throw new HttpError(403, "هالزيارة مو مسندة لك أو منتهية من قبل");
+        await logEvent(env, "maintenance_visit_completed", "maintenance_visit", visitDone[1], provider.id);
+        return json({ ok: true }, 200, origin);
+      }
       if (request.method === "POST" && path === "/api/notifications/read") {
         const body = await bodyJson(request);
         let type = "", ownerId = "";
@@ -1043,6 +1389,8 @@ export default {
           const canRequests = hasAdminPermission(actor, "requests");
           const canInvoices = hasAdminPermission(actor, "invoices");
           const canSupport = hasAdminPermission(actor, "support");
+          const canAds = hasAdminPermission(actor, "ads");
+          const canMaintenance = hasAdminPermission(actor, "maintenance");
           let metrics = { ...counts }, invoices = [], tickets = [], events = [], errors = [], adminNotifications = [];
           try {
             const extra = await env.DB.prepare(`SELECT
@@ -1087,17 +1435,294 @@ export default {
             open_tickets: canSupport ? (metrics.open_tickets || 0) : 0,
             conversion: canRequests ? metrics.conversion : 0 };
           const safeProviders = canProviders ? (providers.results || [])
-            : canInvoices ? (providers.results || []).map((provider) => ({
+            : (canInvoices || canAds || canMaintenance) ? (providers.results || []).map((provider) => ({
                 id: provider.id, name: provider.name, category: provider.category,
                 approved: provider.approved, is_demo: provider.is_demo,
                 verification_status: provider.verification_status || "غير موثق",
               })) : [];
+          let advertisements = [], maintenancePlans = [], maintenanceContracts = [], maintenanceVisits = [];
+          let adsMetrics = { active_ads: 0, ads_revenue_recorded: 0 };
+          let maintenanceMetrics = { maintenance_requests: 0, emergency_requests: 0, visit_fees_due: 0,
+            visit_fees_deducted: 0, active_contracts: 0, contract_monthly_value: 0,
+            parts_amount: 0, parts_margin_amount: 0, avg_minutes_first_quote: 0, avg_hours_to_close: 0, avg_hours_to_complete: 0, overdue_first_response: 0, amount_mismatches: 0, off_platform_reports: 0 };
+          try {
+            if (canAds) {
+              const ads = await env.DB.prepare(`SELECT a.*,p.name AS provider_name FROM advertisements a
+                LEFT JOIN providers p ON p.id=a.provider_id ORDER BY a.created_at DESC LIMIT 200`).all();
+              advertisements = (ads.results || []).map(publicAd);
+            }
+            const am = await env.DB.prepare(`SELECT
+              (SELECT COUNT(*) FROM advertisements WHERE active=1 AND starts_at<=datetime('now') AND ends_at>datetime('now')) AS active_ads,
+              (SELECT COALESCE(SUM(price),0) FROM advertisements WHERE active=1) AS ads_revenue_recorded`).first();
+            adsMetrics = { active_ads: canAds ? am.active_ads : 0, ads_revenue_recorded: canAds ? am.ads_revenue_recorded : 0 };
+          } catch { /* قبل migration 0007 */ }
+          try {
+            if (canMaintenance) {
+              const plans = await env.DB.prepare("SELECT * FROM maintenance_plans ORDER BY created_at DESC LIMIT 100").all();
+              maintenancePlans = (plans.results || []).map(publicMaintenancePlan);
+              const contracts = await env.DB.prepare(`SELECT c.*,cu.name AS customer_name,cu.phone AS customer_phone,
+                p.name AS provider_name,pl.name AS plan_name FROM maintenance_contracts c
+                JOIN customers cu ON cu.id=c.customer_id LEFT JOIN providers p ON p.id=c.provider_id
+                LEFT JOIN maintenance_plans pl ON pl.id=c.plan_id ORDER BY c.created_at DESC LIMIT 200`).all();
+              maintenanceContracts = (contracts.results || []).map(publicMaintenanceContract);
+              const visits = await env.DB.prepare("SELECT * FROM maintenance_visits ORDER BY scheduled_at DESC LIMIT 200").all();
+              maintenanceVisits = (visits.results || []).map(publicMaintenanceVisit);
+            }
+            const mm = await env.DB.prepare(`SELECT
+              (SELECT COUNT(*) FROM requests WHERE request_type='صيانة' AND is_demo=0) AS maintenance_requests,
+              (SELECT COUNT(*) FROM requests WHERE request_type='صيانة' AND maintenance_urgency='طارئ' AND is_demo=0) AS emergency_requests,
+              (SELECT COALESCE(SUM(visit_fee_amount),0) FROM requests WHERE visit_fee_status='مستحقة للمزود مباشرة' AND is_demo=0) AS visit_fees_due,
+              (SELECT COALESCE(SUM(visit_fee_amount),0) FROM requests WHERE visit_fee_status='مخصومة من قيمة الشغل' AND is_demo=0) AS visit_fees_deducted,
+              (SELECT COUNT(*) FROM maintenance_contracts WHERE status='نشط') AS active_contracts,
+              (SELECT COALESCE(SUM(monthly_price),0) FROM maintenance_contracts WHERE status='نشط') AS contract_monthly_value,
+              (SELECT COALESCE(SUM(parts_amount),0) FROM quotes) + (SELECT COALESCE(SUM(parts_amount),0) FROM maintenance_visits) AS parts_amount,
+              (SELECT COALESCE(SUM(parts_margin_amount),0) FROM quotes) + (SELECT COALESCE(SUM(parts_margin_amount),0) FROM maintenance_visits) AS parts_margin_amount,
+              (SELECT COALESCE(AVG((julianday(first_quote_at)-julianday(created_at))*1440),0) FROM requests WHERE first_quote_at IS NOT NULL AND is_demo=0) AS avg_minutes_first_quote,
+              (SELECT COALESCE(AVG((julianday(chosen_at)-julianday(created_at))*24),0) FROM requests WHERE chosen_at IS NOT NULL AND is_demo=0) AS avg_hours_to_close,
+              (SELECT COALESCE(AVG((julianday(completed_at)-julianday(created_at))*24),0) FROM requests WHERE completed_at IS NOT NULL AND is_demo=0) AS avg_hours_to_complete,
+              (SELECT COUNT(*) FROM requests WHERE response_due_at IS NOT NULL AND first_quote_at IS NULL AND response_due_at<datetime('now') AND status='بانتظار العروض' AND is_demo=0) AS overdue_first_response,
+              (SELECT COUNT(*) FROM requests WHERE amount_status='فيه اختلاف يحتاج مراجعة الإدارة' AND is_demo=0) AS amount_mismatches,
+              (SELECT COUNT(*) FROM off_platform_reports WHERE status IN ('جديد','قيد المراجعة')) AS off_platform_reports`).first();
+            if (canMaintenance) maintenanceMetrics = mm;
+          } catch { /* قبل migration 0007 */ }
           return json({ ok: true, account: publicAdminAccount(actor),
             maxProviders: await maxProviders(env),
             paymentLink: isOwner(actor) ? await settingValue(env, "payment_link", "") : "",
-            counts: safeCounts, metrics: safeMetrics, invoices, tickets, events, errors, adminNotifications,
+            counts: safeCounts, metrics: { ...safeMetrics, ...adsMetrics, ...maintenanceMetrics },
+            invoices, tickets, events, errors, adminNotifications,
+            advertisements, maintenancePlans, maintenanceContracts, maintenanceVisits,
+            maintenanceSettings: canMaintenance ? await maintenanceSettings(env) : null,
             providers: safeProviders,
             requests: canRequests ? (requests.results || []).map((r) => ({ ...publicRequest(r), customerName: r.customer_name, customerPhone: r.customer_phone, quoteCount: r.quote_count, invitedCount: r.invited_count })) : [] }, 200, origin);
+        }
+        if (path === "/api/admin/advertisements" || path.startsWith("/api/admin/advertisements/")) {
+          requireAdminPermission(actor, "ads");
+          const validateAd = async (body, existing = {}) => {
+            const kind = clean(body.kind ?? existing.kind, 40);
+            const placement = clean(body.placement ?? existing.placement, 40) || "home";
+            const category = body.category === undefined ? (existing.category || null) : (clean(body.category, 40) || null);
+            if (!["featured_provider", "banner", "category_sponsorship"].includes(kind)) throw new HttpError(400, "نوع الإعلان مو صالح");
+            if (!["home", "category", "provider_directory"].includes(placement)) throw new HttpError(400, "مكان ظهور الإعلان مو صالح");
+            if (category && !CATEGORIES.has(category)) throw new HttpError(400, "تخصص الإعلان مو صالح");
+            if ((kind === "category_sponsorship" || placement === "category") && !category) throw new HttpError(400, "اختر تخصص الإعلان أو الرعاية");
+            const providerId = body.providerId === undefined ? (existing.provider_id || null) : (clean(body.providerId, 80) || null);
+            if (kind === "featured_provider" && !providerId) throw new HttpError(400, "اختر المزود المميز");
+            if (providerId) {
+              const provider = await env.DB.prepare("SELECT id,approved,account_activated,category FROM providers WHERE id=?").bind(providerId).first();
+              if (!provider) throw new HttpError(404, "المزود مو موجود");
+              if (!provider.approved || provider.account_activated === 0) throw new HttpError(400, "الإعلان لمزود معتمد ومفعّل بس");
+              if (category && provider.category !== category) throw new HttpError(400, "تخصص الإعلان لازم يناسب تخصص المزود");
+            }
+            const imageUrl = clean(body.imageUrl ?? existing.image_url, 800);
+            const linkUrl = clean(body.linkUrl ?? existing.link_url, 800);
+            if (!validHttpsUrl(imageUrl)) throw new HttpError(400, "رابط صورة الإعلان لازم يبدأ بـ https");
+            if (!validHttpsUrl(linkUrl)) throw new HttpError(400, "رابط الإعلان لازم يبدأ بـ https");
+            const startsAt = dateTimeValue(body.startsAt ?? existing.starts_at, "تاريخ بداية الإعلان");
+            const endsAt = dateTimeValue(body.endsAt ?? existing.ends_at, "تاريخ نهاية الإعلان");
+            if (Date.parse(endsAt) <= Date.parse(startsAt)) throw new HttpError(400, "نهاية الإعلان لازم تكون بعد بدايته");
+            const title = maskContactLeaks(body.title ?? existing.title, 160);
+            if (!title) throw new HttpError(400, "اكتب عنوان الإعلان");
+            return { kind, title, body: maskContactLeaks(body.body ?? existing.body, 500), providerId,
+              imageUrl, linkUrl, placement, category, city: clean(body.city ?? existing.city, 80) || "الرياض",
+              startsAt, endsAt, price: moneyAmount(body.price ?? existing.price ?? 0, "سعر الإعلان"),
+              currency: "SAR", active: body.active === undefined ? (existing.active ?? 1) : (body.active ? 1 : 0) };
+          };
+          if (request.method === "POST" && path === "/api/admin/advertisements") {
+            const body = await bodyJson(request);
+            const ad = await validateAd(body);
+            const id = crypto.randomUUID();
+            try {
+              await env.DB.prepare(`INSERT INTO advertisements
+                (id,kind,title,body,provider_id,image_url,link_url,placement,category,city,starts_at,ends_at,price,currency,active,created_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, ad.kind, ad.title, ad.body, ad.providerId, ad.imageUrl,
+                ad.linkUrl, ad.placement, ad.category, ad.city, ad.startsAt, ad.endsAt, ad.price, ad.currency, ad.active, actor.id).run();
+            } catch (e) {
+              if (String(e).includes("advertisements")) throw new HttpError(503, "الإعلانات بانتظار migration 0007");
+              throw e;
+            }
+            await logAdmin(env, "create_advertisement", "advertisement", id, `${ad.kind};${ad.placement};price=${ad.price}`, actor);
+            await logEvent(env, "advertisement_created", "advertisement", id, ad.kind);
+            return json({ ok: true, advertisement: { id, ...ad, label: ad.kind === "featured_provider" ? "مميز" : "إعلان" } }, 201, origin);
+          }
+          const adMatch = path.match(/^\/api\/admin\/advertisements\/([^/]+)$/);
+          if (request.method === "PATCH" && adMatch) {
+            let existing;
+            try { existing = await env.DB.prepare("SELECT * FROM advertisements WHERE id=?").bind(adMatch[1]).first(); }
+            catch { throw new HttpError(503, "الإعلانات بانتظار migration 0007"); }
+            if (!existing) throw new HttpError(404, "الإعلان مو موجود");
+            const ad = await validateAd(await bodyJson(request), existing);
+            await env.DB.prepare(`UPDATE advertisements SET kind=?,title=?,body=?,provider_id=?,image_url=?,link_url=?,
+              placement=?,category=?,city=?,starts_at=?,ends_at=?,price=?,currency=?,active=?,updated_at=datetime('now') WHERE id=?`)
+              .bind(ad.kind, ad.title, ad.body, ad.providerId, ad.imageUrl, ad.linkUrl, ad.placement, ad.category,
+                ad.city, ad.startsAt, ad.endsAt, ad.price, ad.currency, ad.active, existing.id).run();
+            await logAdmin(env, ad.active ? "update_advertisement" : "disable_advertisement", "advertisement", existing.id,
+              `${ad.kind};active=${ad.active};price=${ad.price}`, actor);
+            return json({ ok: true, advertisement: { id: existing.id, ...ad } }, 200, origin);
+          }
+          throw new HttpError(404, "هالمسار مو موجود");
+        }
+        if (path.startsWith("/api/admin/maintenance/")) {
+          requireAdminPermission(actor, "maintenance");
+          if (request.method === "POST" && path === "/api/admin/maintenance/plans") {
+            const body = await bodyJson(request); requireFields(body, ["name", "category"]);
+            if (!CATEGORIES.has(body.category)) throw new HttpError(400, "التخصص مو صالح");
+            const visits = Number(body.visitsPerMonth || 1);
+            if (!Number.isInteger(visits) || visits < 1 || visits > 31) throw new HttpError(400, "عدد الزيارات الشهرية مو صالح");
+            const id = crypto.randomUUID();
+            try {
+              await env.DB.prepare(`INSERT INTO maintenance_plans(id,name,category,city,monthly_price,currency,visits_per_month,description,active)
+                VALUES (?,?,?,?,?,?,?,?,?)`).bind(id, clean(body.name, 160), body.category, clean(body.city, 80) || "الرياض",
+                moneyAmount(body.monthlyPrice, "سعر خطة الصيانة"), "SAR", visits,
+                maskContactLeaks(body.description, 500), body.active === false ? 0 : 1).run();
+            } catch (e) {
+              if (String(e).includes("maintenance_plans")) throw new HttpError(503, "خطط الصيانة بانتظار migration 0007");
+              throw e;
+            }
+            await logAdmin(env, "create_maintenance_plan", "maintenance_plan", id, body.category, actor);
+            return json({ ok: true, plan: { id } }, 201, origin);
+          }
+          const planMatch = path.match(/^\/api\/admin\/maintenance\/plans\/([^/]+)$/);
+          if (request.method === "PATCH" && planMatch) {
+            let existing;
+            try { existing = await env.DB.prepare("SELECT * FROM maintenance_plans WHERE id=?").bind(planMatch[1]).first(); }
+            catch { throw new HttpError(503, "خطط الصيانة بانتظار migration 0007"); }
+            if (!existing) throw new HttpError(404, "خطة الصيانة مو موجودة");
+            const body = await bodyJson(request);
+            const category = clean(body.category ?? existing.category, 40);
+            if (!CATEGORIES.has(category)) throw new HttpError(400, "التخصص مو صالح");
+            const visits = Number(body.visitsPerMonth ?? existing.visits_per_month);
+            if (!Number.isInteger(visits) || visits < 1 || visits > 31) throw new HttpError(400, "عدد الزيارات الشهرية مو صالح");
+            await env.DB.prepare(`UPDATE maintenance_plans SET name=?,category=?,city=?,monthly_price=?,visits_per_month=?,
+              description=?,active=?,updated_at=datetime('now') WHERE id=?`).bind(
+              clean(body.name ?? existing.name, 160), category, clean(body.city ?? existing.city, 80) || "الرياض",
+              moneyAmount(body.monthlyPrice ?? existing.monthly_price, "سعر خطة الصيانة"), visits,
+              maskContactLeaks(body.description ?? existing.description, 500),
+              body.active === undefined ? existing.active : (body.active ? 1 : 0), existing.id).run();
+            await logAdmin(env, "update_maintenance_plan", "maintenance_plan", existing.id, category, actor);
+            return json({ ok: true }, 200, origin);
+          }
+          const contractMatch = path.match(/^\/api\/admin\/maintenance\/contracts\/([^/]+)(?:\/(visits|invoice))?$/);
+          if (contractMatch) {
+            let contract;
+            try { contract = await env.DB.prepare("SELECT * FROM maintenance_contracts WHERE id=?").bind(contractMatch[1]).first(); }
+            catch { throw new HttpError(503, "عقود الصيانة بانتظار migration 0007"); }
+            if (!contract) throw new HttpError(404, "عقد الصيانة مو موجود");
+            if (request.method === "PATCH" && !contractMatch[2]) {
+              const body = await bodyJson(request);
+              const providerId = body.providerId === undefined ? contract.provider_id : (clean(body.providerId, 80) || null);
+              if (providerId) {
+                const provider = await env.DB.prepare("SELECT id,approved,account_activated,category FROM providers WHERE id=?").bind(providerId).first();
+                if (!provider || !provider.approved || provider.account_activated === 0) throw new HttpError(400, "اسند العقد لمزود معتمد ومفعّل بس");
+                if (provider.category !== contract.category) throw new HttpError(400, "تخصص المزود لازم يناسب عقد الصيانة");
+              }
+              const status = clean(body.status ?? contract.status, 40);
+              const paymentStatus = clean(body.paymentStatus ?? contract.payment_status, 40);
+              if (!["بانتظار التفعيل", "نشط", "موقوف", "منتهي"].includes(status)) throw new HttpError(400, "حالة العقد مو صالحة");
+              if (!["غير مدفوعة", "بانتظار التأكيد", "مدفوعة"].includes(paymentStatus)) throw new HttpError(400, "حالة دفع العقد مو صالحة");
+              if (status === "نشط" && !providerId) throw new HttpError(400, "اسند مزود معتمد قبل تفعيل العقد");
+              const startsAt = body.startsAt === undefined ? contract.starts_at : (body.startsAt ? dateTimeValue(body.startsAt, "بداية العقد") : null);
+              const endsAt = body.endsAt === undefined ? contract.ends_at : (body.endsAt ? dateTimeValue(body.endsAt, "نهاية العقد") : null);
+              if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) throw new HttpError(400, "نهاية العقد لازم تكون بعد بدايته");
+              await env.DB.prepare(`UPDATE maintenance_contracts SET provider_id=?,status=?,payment_status=?,
+                monthly_price=?,visits_per_month=?,starts_at=?,ends_at=?,notes=?,payment_mode='provider_direct',updated_at=datetime('now') WHERE id=?`)
+                .bind(providerId, status, paymentStatus,
+                  moneyAmount(body.monthlyPrice ?? contract.monthly_price, "قيمة العقد الشهري"),
+                  Number(body.visitsPerMonth ?? contract.visits_per_month), startsAt, endsAt,
+                  maskContactLeaks(body.notes ?? contract.notes, 500), contract.id).run();
+              await logAdmin(env, "update_maintenance_contract", "maintenance_contract", contract.id, `${status};${paymentStatus}`, actor);
+              if (providerId) await notify(env, "provider", providerId, "maintenance_contract", "تحديث عقد صيانة", `${contract.code} — ${status}`);
+              await notify(env, "customer", contract.customer_id, "maintenance_contract", "تحديث عقد الصيانة", `${contract.code} — ${status}`);
+              return json({ ok: true }, 200, origin);
+            }
+            if (request.method === "POST" && contractMatch[2] === "visits") {
+              if (!contract.provider_id) throw new HttpError(400, "اسند مزود للعقد قبل جدولة الزيارة");
+              const body = await bodyJson(request);
+              const id = crypto.randomUUID();
+              await env.DB.prepare(`INSERT INTO maintenance_visits(id,contract_id,provider_id,scheduled_at,notes)
+                VALUES (?,?,?,?,?)`).bind(id, contract.id, contract.provider_id,
+                dateTimeValue(body.scheduledAt, "موعد الزيارة"), maskContactLeaks(body.notes, 500)).run();
+              await logAdmin(env, "schedule_maintenance_visit", "maintenance_visit", id, contract.code, actor);
+              await notify(env, "provider", contract.provider_id, "maintenance_visit", "زيارة صيانة مجدولة", contract.code);
+              await notify(env, "customer", contract.customer_id, "maintenance_visit", "زيارة صيانة مجدولة", contract.code);
+              return json({ ok: true, visit: { id } }, 201, origin);
+            }
+            if (request.method === "POST" && contractMatch[2] === "invoice") {
+              requireAdminPermission(actor, "invoices");
+              if (!contract.provider_id) throw new HttpError(400, "اسند مزود للعقد قبل فاتورة العمولة");
+              const body = await bodyJson(request);
+              const period = clean(body.period, 7) || new Date().toISOString().slice(0, 7);
+              if (!/^\d{4}-\d{2}$/.test(period)) throw new HttpError(400, "فترة الفاتورة لازم تكون YYYY-MM");
+              const provider = await env.DB.prepare("SELECT created_at FROM providers WHERE id=?").bind(contract.provider_id).first();
+              const ageDays = (Date.now() - Date.parse(provider?.created_at || new Date().toISOString())) / 86400000;
+              const rate = ageDays <= 31 ? 0.05 : 0.03;
+              const amount = Math.round(Number(contract.monthly_price || 0) * rate * 100) / 100;
+              const id = crypto.randomUUID();
+              const invoiceNo = "INV-" + new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + id.slice(0, 6).toUpperCase();
+              const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
+                (id,invoice_no,provider_id,kind,amount,currency,payment_method,payment_url,notes,source_type,source_id,source_period,gross_amount,commission_rate)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, invoiceNo, contract.provider_id, "commission", amount, "SAR", "manual",
+                await settingValue(env, "payment_link", ""),
+                `عمولة ${rate * 100}% من عقد صيانة شهري ${contract.code} لفترة ${period}; العميل يدفع للمزود مباشرة والعمولة بفاتورة`,
+                "maintenance_contract", contract.id, period, Number(contract.monthly_price || 0), rate * 100).run();
+              if (!inserted.meta?.changes) throw new HttpError(409, "فاتورة عمولة هالعقد لهالفترة موجودة من قبل");
+              await logAdmin(env, "create_maintenance_contract_invoice", "invoice", id, `${contract.code};${period}`, actor);
+              await notify(env, "provider", contract.provider_id, "invoice", "فاتورة عمولة عقد صيانة", `${invoiceNo} — ${amount} SAR`);
+              return json({ ok: true, invoice: { id, invoiceNo, amount, period } }, 201, origin);
+            }
+          }
+          const visitMatch = path.match(/^\/api\/admin\/maintenance\/visits\/([^/]+)$/);
+          if (request.method === "PATCH" && visitMatch) {
+            const body = await bodyJson(request);
+            const status = clean(body.status, 40);
+            if (!["مجدولة", "تمت", "ملغاة"].includes(status)) throw new HttpError(400, "حالة الزيارة مو صالحة");
+            const partsAmount = moneyAmount(body.partsAmount || 0, "قيمة قطع الغيار");
+            const partsMarginPercent = Number(body.partsMarginPercent || 0);
+            if (!Number.isFinite(partsMarginPercent) || partsMarginPercent < 0 || partsMarginPercent > 1000) throw new HttpError(400, "نسبة هامش قطع الغيار مو صالحة");
+            const partsMarginAmount = body.partsMarginAmount === undefined
+              ? Math.round(partsAmount * partsMarginPercent) / 100
+              : moneyAmount(body.partsMarginAmount, "هامش قطع الغيار");
+            const result = await env.DB.prepare(`UPDATE maintenance_visits SET status=?,
+              completed_at=CASE WHEN ?='تمت' THEN datetime('now') ELSE completed_at END,
+              notes=?,parts_amount=?,parts_margin_amount=?,parts_margin_percent=?,updated_at=datetime('now') WHERE id=?`)
+              .bind(status, status, maskContactLeaks(body.notes, 500), partsAmount, partsMarginAmount, partsMarginPercent, visitMatch[1]).run();
+            if (!result.meta?.changes) throw new HttpError(404, "الزيارة مو موجودة");
+            await logAdmin(env, "update_maintenance_visit", "maintenance_visit", visitMatch[1], status, actor);
+            return json({ ok: true }, 200, origin);
+          }
+          const visitFeeMatch = path.match(/^\/api\/admin\/maintenance\/requests\/([^/]+)\/visit-fee$/);
+          if (request.method === "POST" && visitFeeMatch) {
+            const body = await bodyJson(request);
+            const outcome = clean(body.outcome, 40);
+            if (!["completed_without_job", "waived", "due"].includes(outcome)) throw new HttpError(400, "نتيجة رسوم الزيارة مو صالحة");
+            const row = await env.DB.prepare(`SELECT r.*,q.provider_id FROM requests r
+              LEFT JOIN quotes q ON q.id=r.chosen_quote_id WHERE r.id=? AND r.request_type='صيانة'`).bind(visitFeeMatch[1]).first();
+            if (!row) throw new HttpError(404, "طلب الصيانة مو موجود");
+            if (outcome === "waived") {
+              await env.DB.prepare("UPDATE requests SET visit_fee_status='تم التنازل عنها',updated_at=datetime('now') WHERE id=?").bind(row.id).run();
+            } else if (outcome === "due") {
+              await env.DB.prepare("UPDATE requests SET visit_fee_status='مستحقة للمزود مباشرة',updated_at=datetime('now') WHERE id=?").bind(row.id).run();
+            } else {
+              if (!row.provider_id || Number(row.visit_fee_amount || 0) <= 0) throw new HttpError(400, "ما فيه مزود مختار أو رسوم زيارة حتى نسجل العمولة");
+              requireAdminPermission(actor, "invoices");
+              const provider = await env.DB.prepare("SELECT created_at FROM providers WHERE id=?").bind(row.provider_id).first();
+              const ageDays = (Date.now() - Date.parse(provider?.created_at || new Date().toISOString())) / 86400000;
+              const rate = ageDays <= 31 ? 0.05 : 0.03;
+              const amount = Math.round(Number(row.visit_fee_amount) * rate * 100) / 100;
+              const id = crypto.randomUUID();
+              const invoiceNo = "INV-" + new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + id.slice(0, 6).toUpperCase();
+              const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
+                (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,notes,source_type,source_id,source_period,gross_amount,commission_rate)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, invoiceNo, row.provider_id, row.id, "commission", amount, "SAR", "manual",
+                await settingValue(env, "payment_link", ""),
+                `عمولة ${rate * 100}% من رسوم زيارة وكشف بدون تنفيذ شغل؛ العميل يدفع للمزود مباشرة`,
+                "visit_fee", row.id, "", Number(row.visit_fee_amount), rate * 100).run();
+              if (!inserted.meta?.changes) throw new HttpError(409, "عمولة رسوم الزيارة مسجلة من قبل");
+              await notify(env, "provider", row.provider_id, "invoice", "فاتورة عمولة رسوم زيارة", `${invoiceNo} — ${amount} SAR`);
+            }
+            await logAdmin(env, "maintenance_visit_fee_outcome", "request", row.id, outcome, actor);
+            return json({ ok: true, outcome }, 200, origin);
+          }
+          throw new HttpError(404, "هالمسار مو موجود");
         }
         const approve = path.match(/^\/api\/admin\/providers\/([^/]+)\/approval$/);
         if (request.method === "PATCH" && approve) {
@@ -1130,8 +1755,9 @@ export default {
         }
         if (request.method === "PUT" && path === "/api/admin/settings") {
           const body = await bodyJson(request);
-          if (body.maxProviders !== undefined) requireAdminPermission(actor, "settings");
+          if (body.maxProviders !== undefined) requireOwner(actor); // حد المزودين قرار مالك فقط، والقيمة الحالية 12 باختيار أحمد الصريح في 24 ديسمبر 2026
           if (body.paymentLink !== undefined) requireOwner(actor);
+          if (body.maintenanceSettings !== undefined) requireAdminPermission(actor, "maintenance");
           const out = { ok: true };
           if (body.maxProviders !== undefined) {
             const value = Number(body.maxProviders);
@@ -1148,6 +1774,25 @@ export default {
               .bind(link).run();
             await logAdmin(env, "update_payment_link", "settings", "payment_link", link ? "set" : "cleared", actor);
             out.paymentLink = link;
+          }
+          if (body.maintenanceSettings !== undefined) {
+            const ms = body.maintenanceSettings || {};
+            const values = {
+              maintenance_visit_fee_enabled: ms.visitFeeEnabled ? "1" : "0",
+              maintenance_visit_fee_amount: String(moneyAmount(ms.visitFeeAmount || 0, "رسوم الزيارة والكشف")),
+              maintenance_emergency_visit_fee_amount: String(moneyAmount(ms.emergencyVisitFeeAmount || 0, "رسوم الزيارة الطارئة")),
+              maintenance_visit_fee_deduct_on_completion: ms.deductVisitFeeOnCompletion === false ? "0" : "1",
+              payment_mode: "provider_direct",
+              maintenance_emergency_sla_minutes: String(Math.min(1440, Math.max(5, Number(ms.emergencySlaMinutes || 60)))),
+              normal_response_sla_minutes: String(Math.min(10080, Math.max(30, Number(ms.normalResponseSlaMinutes || 1440)))),
+            };
+            for (const [key, value] of Object.entries(values)) {
+              await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES (?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+                .bind(key, value).run();
+            }
+            await logAdmin(env, "update_maintenance_settings", "settings", "maintenance",
+              `enabled=${values.maintenance_visit_fee_enabled};fee=${values.maintenance_visit_fee_amount};emergency=${values.maintenance_emergency_visit_fee_amount};deduct=${values.maintenance_visit_fee_deduct_on_completion}`, actor);
+            out.maintenanceSettings = await maintenanceSettings(env);
           }
           return json(out, 200, origin);
         }
@@ -1257,7 +1902,7 @@ export default {
         if (request.method === "GET" && path === "/api/admin/export") {
           requireOwner(actor);
           const tables = ["customers", "providers", "requests", "request_invitations", "quotes", "ratings", "settings", "admin_accounts", "admin_actions",
-            "notifications", "app_events", "error_events", "invoices", "support_tickets"];
+            "notifications", "app_events", "error_events", "invoices", "support_tickets", "advertisements", "maintenance_plans", "maintenance_contracts", "maintenance_visits", "request_messages", "off_platform_reports"];
           const backup = { exportedAt: new Date().toISOString(), service: "masnaek-plus", tables: {}, truncatedTables: [] };
           for (const table of tables) {
             try {
