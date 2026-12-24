@@ -1,3 +1,2 @@
-// ضع رابط Worker بعد النشر، مثال: https://masnaek-plus-api.<account>.workers.dev
-// اتركه فارغاً لتبقى النسخة في وضع التجربة المحلية فقط.
-window.MASNAEK_API_BASE = "";
+// رابط Worker المنشور لقاعدة بيانات مصنعك بلس المشتركة.
+window.MASNAEK_API_BASE = "https://masnaek-plus-api.korea198660.workers.dev";
