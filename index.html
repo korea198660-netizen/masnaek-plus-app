@@ -53,11 +53,16 @@ footer a{color:var(--brand)}
 .toast.show{opacity:1}
 .stars button{border:0;background:none;font-size:26px;cursor:pointer;color:#ccc;padding:0 2px}
 .stars button.on{color:var(--accent)}
+.langbtn{float:inline-end;background:#fff;color:var(--brand);border:0;border-radius:99px;padding:8px 16px;font:inherit;font-weight:800;cursor:pointer}
+.maplink{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:var(--accent2)}
+.coupon{border:1px dashed var(--accent);border-radius:12px;padding:12px;margin-bottom:10px;background:#fffaf0}
+.coupon b{letter-spacing:.5px}
+.refcode{font-size:20px;font-weight:800;letter-spacing:1px;text-align:center;background:#eef3f4;border-radius:12px;padding:12px}
 </style>
 </head>
 <body>
 <header>
-  <h1>مصنعك بلس<span class="badge">نسخة تجريبية</span></h1>
+  <button class="langbtn" id="langBtn" type="button">English</button><h1>مصنعك بلس<span class="badge">نسخة تجريبية</span></h1>
   <p>منصة سعودية في الرياض تربط العملاء بالمصانع والورش والفنيين — حديد، ألومنيوم، خشب، زجاج، ستانلس ستيل.</p>
   <p id="dbStatus" style="font-weight:700">جارٍ فحص اتصال قاعدة البيانات…</p>
 </header>
@@ -86,16 +91,31 @@ footer a{color:var(--brand)}
       <textarea id="reqDesc" placeholder="مثال: باب حديد خارجي مع دهان حراري"></textarea>
       <div class="row">
         <div><label>المقاسات</label><input id="reqSize" placeholder="مثال: 120×220 سم"></div>
-        <div><label>الحي</label><input id="reqDistrict" placeholder="مثال: حي النرجس، الرياض"></div>
+        <div><label>الحي</label><select id="reqDistrictSel"></select><input id="reqDistrictOther" class="hidden" placeholder="اكتب اسم الحي"><a class="maplink" id="reqMap" href="https://www.google.com/maps/search/?api=1&query=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6" target="_blank" rel="noopener">عرض الحي على الخريطة</a></div>
       </div>
       <div class="row">
         <div><label>اسمك</label><input id="reqName" placeholder="الاسم"></div>
         <div><label>رقم الجوال</label><input id="reqPhone" inputmode="tel" placeholder="05xxxxxxxx"></div>
       </div>
+      <label>كوبون (اختياري)</label>
+      <div class="row"><input id="reqCoupon" placeholder="مثال: MASNAEK-FIRST" style="text-transform:uppercase"><button class="btn ghost" id="checkCoupon" type="button">تحقق من الكوبون</button></div>
+      <p class="muted" id="couponMsg"></p>
       <label>صورة (اختياري)</label>
       <input type="file" id="reqPhoto" accept="image/*">
       <p class="muted">بياناتك لا تظهر للمزودين قبل أن تختار عرضاً.</p>
       <button class="btn accent block" id="sendReq">إرسال الطلب واستقبال العروض</button>
+    </div>
+    <div class="card" id="couponsCard">
+      <h2>كوبونات الإطلاق وإحالة الأصحاب</h2>
+      <p class="muted">كوبونات مزايا وأولوية فقط، وليست خصماً نقدياً. تُطبق مرة واحدة لكل رقم جوال خلال فترة الإطلاق وحسب توفر المزودين.</p>
+      <div class="coupon"><b>MASNAEK-FIRST</b><div class="muted">أولوية مراجعة أول طلب ومتابعة وصول العروض.</div><button class="btn small ghost useCoupon" data-code="MASNAEK-FIRST" type="button">استخدام الكوبون</button></div>
+      <div class="coupon"><b>PLUS-PRIORITY</b><div class="muted">أولوية متابعة العروض على طلب واحد.</div><button class="btn small ghost useCoupon" data-code="PLUS-PRIORITY" type="button">استخدام الكوبون</button></div>
+      <div class="coupon"><b>FRIEND-PLUS</b><div class="muted">كوبون إحالة صديق: أولوية مراجعة طلب الصديق الأول، دون خصم نقدي.</div><button class="btn small ghost useCoupon" data-code="FRIEND-PLUS" type="button">استخدام الكوبون</button></div>
+      <h3>كود إحالتك</h3>
+      <div class="refcode" id="myRefCode">—</div>
+      <p class="muted">شارك رابطك مع أصحابك، وسيُحفظ كود إحالتك مع طلبهم الأول.</p>
+      <div class="row"><button class="btn ghost" id="copyRef" type="button">نسخ رابط الإحالة</button><a class="btn green" id="waRef" href="https://wa.me/?text=" target="_blank" rel="noopener">مشاركة واتساب</a></div>
+      <label>كود إحالة صديق (إن وجد)</label><input id="refBy" placeholder="مثال: MP-ABC123" style="text-transform:uppercase">
     </div>
     <div class="card">
       <h2>طلباتي</h2>
@@ -113,7 +133,7 @@ footer a{color:var(--brand)}
       <select id="provCat"><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select>
       <div class="row">
         <div><label>رقم التواصل</label><input id="provPhone" inputmode="tel" placeholder="05xxxxxxxx"></div>
-        <div><label>الحي / المنطقة</label><input id="provDistrict" placeholder="الرياض"></div>
+        <div><label>الحي / المنطقة</label><select id="provDistrictSel"></select><input id="provDistrictOther" class="hidden" placeholder="اكتب اسم الحي"><a class="maplink" id="provMap" href="https://www.google.com/maps/search/?api=1&query=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6" target="_blank" rel="noopener">عرض الحي على الخريطة</a></div>
       </div>
       <p></p>
       <button class="btn block" id="joinProv">تسجيل المزود</button>
@@ -258,6 +278,7 @@ document.getElementById("reqPhoto").addEventListener("change",e=>{
   if(f.size>650000){toast("الصورة كبيرة؛ اختر صورة أصغر من 650KB");return}const r=new FileReader();r.onload=()=>{photoData=r.result};r.readAsDataURL(f);
 });
 document.getElementById("sendReq").addEventListener("click",async()=>{
+  if(!validateCoupon(true))return;
   if(API_MODE){
     const desc=document.getElementById("reqDesc").value.trim();
     const name=document.getElementById("reqName").value.trim();
@@ -268,7 +289,7 @@ document.getElementById("sendReq").addEventListener("click",async()=>{
       try{const c=await api("/api/customers",{method:"POST",body:JSON.stringify({name,phone})});customerToken=c.token;localStorage.setItem("masnaek-customer-token",customerToken)}catch(e){toast(e.message);return}
     }
     try{
-      const data=await api("/api/requests",{method:"POST",body:JSON.stringify({type:getType(),category:getCat(),description:desc,dimensions:document.getElementById("reqSize").value.trim(),district:document.getElementById("reqDistrict").value.trim(),photoDataUrl:photoData})});
+      const data=await api("/api/requests",{method:"POST",body:JSON.stringify({type:getType(),category:getCat(),description:desc+couponSuffix(),couponCode:appliedCoupon(),referralCode:referredByCode(),dimensions:document.getElementById("reqSize").value.trim(),district:getDistrict("req"),photoDataUrl:photoData})});
       photoData="";document.getElementById("reqDesc").value="";document.getElementById("reqPhoto").value="";
       toast("تم حفظ طلبك "+data.request.code+" وإرساله إلى "+data.request.invited+" مزود معتمد");
       await refreshRemote();
@@ -277,9 +298,9 @@ document.getElementById("sendReq").addEventListener("click",async()=>{
   }
   const desc=document.getElementById("reqDesc").value.trim();
   if(!desc){toast("اكتب وصف الطلب أولاً");return}
-  const req={id:"MP-"+(++db.seq),type:getType(),cat:getCat(),desc,
+  const req={id:"MP-"+(++db.seq),type:getType(),cat:getCat(),desc:desc+couponSuffix(),coupon:appliedCoupon(),referral:referredByCode(),
     size:document.getElementById("reqSize").value.trim(),
-    district:document.getElementById("reqDistrict").value.trim(),
+    district:getDistrict("req"),
     name:document.getElementById("reqName").value.trim(),
     phone:document.getElementById("reqPhone").value.trim(),
     photo:photoData,status:"بانتظار العروض",chosenQuoteId:null,rating:0,demo:false,at:Date.now()};
@@ -298,7 +319,7 @@ document.getElementById("joinProv").addEventListener("click",async()=>{
     const phone=document.getElementById("provPhone").value.trim();
     if(!name||!phone){toast("اكتب اسم المنشأة ورقم التواصل");return}
     try{
-      const data=await api("/api/providers",{method:"POST",body:JSON.stringify({name,category:document.getElementById("provCat").value,phone,district:document.getElementById("provDistrict").value.trim()})});
+      const data=await api("/api/providers",{method:"POST",body:JSON.stringify({name,category:document.getElementById("provCat").value,phone,district:getDistrict("prov"),referralCode:referredByCode()})});
       providerToken=data.token;localStorage.setItem("masnaek-provider-token",providerToken);
       document.getElementById("provName").value="";toast("تم التسجيل في قاعدة البيانات، بانتظار اعتماد الإدارة");await refreshRemote();
     }catch(e){toast(e.message)}
@@ -308,7 +329,7 @@ document.getElementById("joinProv").addEventListener("click",async()=>{
   if(!name){toast("اكتب اسم الورشة أو المصنع");return}
   db.providers.unshift({id:"P-"+(++db.seq),name,cat:document.getElementById("provCat").value,
     phone:document.getElementById("provPhone").value.trim(),
-    district:document.getElementById("provDistrict").value.trim(),
+    district:getDistrict("prov"),
     approved:false,demo:false});
   save();document.getElementById("provName").value="";
   toast("تم التسجيل، بانتظار اعتماد الإدارة");render();
@@ -396,7 +417,7 @@ function reqCard(r,forCustomer){
   let h='<div class="item"><div class="row" style="align-items:center"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3>'+
     '<span class="tag '+(r.status==="مكتمل"?"done":"wait")+'">'+esc(r.status)+'</span>'+
     (r.demo?' <span class="tag demo">تجريبي</span>':"")+'</div>'+
-    '<p class="muted">'+esc(r.desc)+(r.size?" · المقاسات: "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+
+    '<p class="muted">'+esc(r.desc)+(r.size?" · المقاسات: "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+(r.district?'<a class="maplink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.district+" الرياض")+'">عرض الحي على الخريطة</a>':"")+
     (r.photo?'<img alt="صورة الطلب" src="'+r.photo+'">':"");
   if(forCustomer){
     if(!quotes.length)h+='<p class="muted">بانتظار عروض المزودين…</p>';
@@ -454,8 +475,162 @@ function render(){
   document.getElementById("stProv").textContent=API_MODE&&db.adminCounts?db.adminCounts.providers:db.providers.length;
   document.getElementById("stQuotes").textContent=API_MODE&&db.adminCounts?db.adminCounts.quotes:db.quotes.length;
   document.getElementById("maxProviders").value=String(db.settings.maxProviders);
+  applyTranslations();
 }
-render();refreshRemote();
+
+/* ===== الأحياء والخريطة ===== */
+const DISTRICTS=[["النرجس","Al Narjis"],["الياسمين","Al Yasmin"],["حطين","Hittin"],["الملقا","Al Malqa"],["العقيق","Al Aqiq"],["العارض","Al Arid"],["القيروان","Al Qairawan"],["النخيل","Al Nakheel"],["المحمدية","Al Mohammadiyah"],["الصحافة","Al Sahafa"],["الغدير","Al Ghadeer"],["الوادي","Al Wadi"],["التعاون","Al Taawun"],["الازدهار","Al Izdihar"],["المغرزات","Al Mughrizat"],["الروضة","Al Rawdah"],["النهضة","Al Nahdah"],["النسيم","Al Naseem"],["الشفا","Al Shifa"],["بدر","Badr"],["العزيزية","Al Aziziyah"],["الدار البيضاء","Al Dar Al Baida"],["المنصورة","Al Mansourah"],["السويدي","Al Suwaidi"],["البديعة","Al Badiah"],["العريجاء","Al Uraija"],["لبن","Laban"],["طويق","Tuwaiq"],["الملز","Al Malaz"],["السليمانية","Al Sulaymaniyah"],["العليا","Al Olaya"],["الورود","Al Wurud"],["المربع","Al Murabba"],["البطحاء","Al Batha"],["الفيحاء","Al Fayha"],["الجزيرة","Al Jazirah"],["الخليج","Al Khaleej"],["اليرموك","Al Yarmuk"],["قرطبة","Qurtubah"],["غرناطة","Granada"],["الشهداء","Al Shuhada"],["الريان","Al Rayyan"],["السلام","Al Salam"],["السلي","Al Sulay"],["الصناعية الثانية","Second Industrial City"],["حي آخر","Other district"]];
+function fillDistricts(prefix){
+  const sel=document.getElementById(prefix+"DistrictSel");
+  sel.innerHTML=DISTRICTS.map(d=>'<option value="'+(d[0]==="حي آخر"?"__other":"حي "+d[0]+"، الرياض")+'">حي '+d[0]+" · "+d[1]+"</option>").join("");
+  sel.addEventListener("change",()=>updateDistrict(prefix));updateDistrict(prefix);
+}
+function updateDistrict(prefix){
+  const sel=document.getElementById(prefix+"DistrictSel"),other=document.getElementById(prefix+"DistrictOther");
+  other.classList.toggle("hidden",sel.value!=="__other");
+  const d=getDistrict(prefix)||"الرياض";
+  document.getElementById(prefix+"Map").href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(d+" الرياض السعودية");
+}
+function getDistrict(prefix){
+  const sel=document.getElementById(prefix+"DistrictSel");
+  if(!sel)return"";
+  return sel.value==="__other"?document.getElementById(prefix+"DistrictOther").value.trim():sel.value;
+}
+fillDistricts("req");fillDistricts("prov");
+document.getElementById("reqDistrictOther").addEventListener("input",()=>updateDistrict("req"));
+document.getElementById("provDistrictOther").addEventListener("input",()=>updateDistrict("prov"));
+
+/* ===== الكوبونات والإحالة ===== */
+const COUPONS={
+ "MASNAEK-FIRST":{ar:"كوبون صالح: أولوية مراجعة أول طلب، دون خصم نقدي.",en:"Valid coupon: priority review of your first request, no cash discount."},
+ "PLUS-PRIORITY":{ar:"كوبون صالح: أولوية متابعة العروض على طلب واحد، دون خصم نقدي.",en:"Valid coupon: priority quote follow-up on one request, no cash discount."},
+ "FRIEND-PLUS":{ar:"كوبون صالح: أولوية مراجعة طلب الصديق الأول، دون خصم نقدي.",en:"Valid coupon: priority review of a friend's first request, no cash discount."}
+};
+function appliedCoupon(){return document.getElementById("reqCoupon").value.trim().toUpperCase()}
+function validateCoupon(blocking){
+  const code=appliedCoupon(),msg=document.getElementById("couponMsg");
+  if(!code){msg.textContent="";return true}
+  if(COUPONS[code]){msg.textContent=COUPONS[code][lang];localStorage.setItem("masnaek-coupon",code);return true}
+  msg.textContent=lang==="en"?"This coupon is not valid. Check the code or leave it empty.":"هذا الكوبون غير صالح. تأكد من الكود أو اتركه فارغاً.";
+  if(blocking)toast(msg.textContent);
+  return false;
+}
+function couponSuffix(){const c=appliedCoupon();return c&&COUPONS[c]?" [كوبون أولوية: "+c+"]":""}
+document.getElementById("checkCoupon").addEventListener("click",()=>validateCoupon(false));
+document.querySelectorAll(".useCoupon").forEach(b=>b.addEventListener("click",()=>{
+  document.getElementById("reqCoupon").value=b.dataset.code;validateCoupon(false);
+  document.getElementById("reqDesc").focus();toast(lang==="en"?"Coupon added to your request":"تمت إضافة الكوبون إلى طلبك");
+}));
+const savedCoupon=localStorage.getItem("masnaek-coupon");if(savedCoupon)document.getElementById("reqCoupon").value=savedCoupon;
+let myRef=localStorage.getItem("masnaek-my-ref");
+if(!myRef){myRef="MP-"+Math.random().toString(36).slice(2,8).toUpperCase();localStorage.setItem("masnaek-my-ref",myRef)}
+function refLink(){return location.origin+location.pathname+"?ref="+encodeURIComponent(myRef)}
+function referredByCode(){return document.getElementById("refBy").value.trim().toUpperCase()}
+document.getElementById("myRefCode").textContent=myRef;
+function refreshRefShare(){
+  const text=lang==="en"?"Try Masnaek Plus for manufacturing and maintenance quotes: ":"جرّب تطبيق مصنعك بلس لطلبات التصنيع والصيانة وعروض الأسعار: ";
+  document.getElementById("waRef").href="https://wa.me/?text="+encodeURIComponent(text+refLink());
+}
+document.getElementById("copyRef").addEventListener("click",async()=>{
+  try{await navigator.clipboard.writeText(refLink());toast(lang==="en"?"Referral link copied":"تم نسخ رابط الإحالة")}
+  catch(e){prompt(lang==="en"?"Copy your referral link:":"انسخ رابط الإحالة:",refLink())}
+});
+const urlRef=new URLSearchParams(location.search).get("ref");
+if(urlRef&&urlRef.toUpperCase()!==myRef)localStorage.setItem("masnaek-referred-by",urlRef.toUpperCase());
+const savedRef=localStorage.getItem("masnaek-referred-by");if(savedRef)document.getElementById("refBy").value=savedRef;
+document.getElementById("refBy").addEventListener("change",e=>localStorage.setItem("masnaek-referred-by",e.target.value.trim().toUpperCase()));
+
+/* ===== عربي / English ===== */
+let lang=localStorage.getItem("masnaek-lang")||"ar";
+const EN={
+"مصنعك بلس":"Masnaek Plus","نسخة تجريبية":"Trial version",
+"منصة سعودية في الرياض تربط العملاء بالمصانع والورش والفنيين — حديد، ألومنيوم، خشب، زجاج، ستانلس ستيل.":"A Saudi platform in Riyadh connecting customers with factories, workshops and technicians — iron, aluminium, wood, glass and stainless steel.",
+"جارٍ فحص اتصال قاعدة البيانات…":"Checking database connection…",
+"قاعدة البيانات المشتركة متصلة":"Shared database connected",
+"تعذر الاتصال بقاعدة البيانات المشتركة":"Could not connect to the shared database",
+"وضع تجربة محلي: قاعدة البيانات المشتركة غير مربوطة بعد":"Local trial mode: shared database is not connected yet",
+"اطلب خدمة":"Request a service",
+"اكتب طلبك وسيصل إلى مزودين معتمدين في نفس التخصص يقدمون عروض أسعار أعمى، دون أن يروا بياناتك أو عروض بعضهم. تقارن وتختار الأنسب.":"Describe your request and approved providers in the same trade will send blind quotes without seeing your details or each other's offers. Compare and choose the best.",
+"نوع الطلب":"Request type","التخصص":"Trade","تصنيع":"Manufacturing","صيانة":"Maintenance","توريد":"Supply",
+"حديد":"Iron","ألومنيوم":"Aluminium","خشب":"Wood","زجاج":"Glass","ستانلس ستيل":"Stainless steel",
+"وصف الطلب":"Request description","المقاسات":"Dimensions","الحي":"District","اسمك":"Your name","رقم الجوال":"Mobile number",
+"كوبون (اختياري)":"Coupon (optional)","تحقق من الكوبون":"Check coupon","صورة (اختياري)":"Photo (optional)",
+"بياناتك لا تظهر للمزودين قبل أن تختار عرضاً.":"Your details are hidden from providers until you choose a quote.",
+"إرسال الطلب واستقبال العروض":"Send request and receive quotes",
+"كوبونات الإطلاق وإحالة الأصحاب":"Launch coupons & friend referral",
+"كوبونات مزايا وأولوية فقط، وليست خصماً نقدياً. تُطبق مرة واحدة لكل رقم جوال خلال فترة الإطلاق وحسب توفر المزودين.":"Benefit and priority coupons only — not a cash discount. One use per mobile number during launch, subject to provider availability.",
+"أولوية مراجعة أول طلب ومتابعة وصول العروض.":"Priority review of your first request and quote follow-up.",
+"أولوية متابعة العروض على طلب واحد.":"Priority quote follow-up on one request.",
+"كوبون إحالة صديق: أولوية مراجعة طلب الصديق الأول، دون خصم نقدي.":"Friend referral coupon: priority review of a friend's first request, no cash discount.",
+"استخدام الكوبون":"Use coupon","كود إحالتك":"Your referral code",
+"شارك رابطك مع أصحابك، وسيُحفظ كود إحالتك مع طلبهم الأول.":"Share your link with friends; your referral code will be saved with their first request.",
+"نسخ رابط الإحالة":"Copy referral link","مشاركة واتساب":"Share on WhatsApp",
+"كود إحالة صديق (إن وجد)":"Friend's referral code (if any)",
+"طلباتي":"My requests","لا توجد طلبات بعد. جرّب إرسال طلبك الأول.":"No requests yet. Send your first request.",
+"انضم كمزود خدمة":"Join as a service provider",
+"أول شهر مجاناً، فقط عمولة 5% من المبيعات. بعد الشهر الأول: باقة اشتراك 3 شهور بـ2,500 و3% من المبيعات. جرّب الأول وشوف النتيجة بنفسك، وبعدها قرر الاستمرار.":"First month free, only 5% commission on sales. After the first month: a 3-month package for 2,500 plus 3% of sales. Try first, see the results, then decide.",
+"اسم الورشة / المصنع":"Workshop / factory name","رقم التواصل":"Contact number","الحي / المنطقة":"District / area",
+"تسجيل المزود":"Register provider","يُعتمد المزود من الإدارة قبل أن تصله الطلبات.":"Providers are approved by admin before receiving requests.",
+"طلبات متاحة للتسعير الأعمى":"Requests open for blind quoting",
+"قدّم سعرك ومدة التنفيذ والضمان. لن ترى بيانات العميل ولا عروض المنافسين، ولن يرى العميل اسمك إلا إذا اختار عرضك.":"Submit your price, duration and warranty. You will not see customer details or competitors' quotes, and the customer sees your name only if they choose your quote.",
+"أنا مزود معتمد":"I am an approved provider","المزودون المسجلون":"Registered providers",
+"لوحة الإدارة":"Admin dashboard","طلب":"Requests","مزود":"Providers","عرض سعر":"Quotes",
+"الحد الأقصى للمزودين لكل طلب (تسعير أعمى)":"Maximum providers per request (blind quoting)",
+"6 مزودين":"6 providers","12 مزوداً":"12 providers",
+"كلما قلّ العدد زادت فرصة فوز كل مزود بالطلب.":"Fewer providers means a better win chance for each provider.",
+"اعتماد المزودين":"Provider approvals","كل الطلبات":"All requests","البيانات التجريبية":"Demo data",
+"البيانات التجريبية موسومة بوضوح ويمكن حذفها بضغطة.":"Demo data is clearly marked and can be deleted in one tap.",
+"رمز الإدارة":"Admin code","دخول الإدارة":"Admin sign in",
+"تفعيل بيانات تجريبية":"Enable demo data","حذف البيانات التجريبية":"Delete demo data","مسح كل بيانات هذا الجهاز":"Clear this device's data",
+"تواصل معنا":"Contact us","الجوال:":"Mobile:","واتساب:":"WhatsApp:","البريد:":"Email:","الموقع:":"Website:","إنستجرام:":"Instagram:",
+"سياسة الخصوصية":"Privacy policy","الشروط والأحكام":"Terms & conditions","حذف الحساب والبيانات":"Delete account & data",
+"تثبيت التطبيق على الجوال":"Install the app on your phone",
+"العميل":"Customer","اطلب الآن":"Order now","مزود خدمة":"Provider","الإدارة":"Admin",
+"عرض الحي على الخريطة":"View district on map","اكتب اسم الحي":"Type the district name",
+"بانتظار العروض":"Waiting for quotes","تم اختيار مزود":"Provider chosen","مكتمل":"Completed","تجريبي":"Demo",
+"المقاسات:":"Dimensions:","بانتظار عروض المزودين…":"Waiting for provider quotes…",
+"مدة التنفيذ:":"Duration:","الضمان:":"Warranty:","تم الاختيار":"Chosen","اختيار هذا العرض":"Choose this quote",
+"قيّم التنفيذ بعد الانتهاء":"Rate the work when done","عدد العروض:":"Quotes:","المدعوون:":"Invited:","العميل:":"Customer:",
+"تقديم عرض أعمى":"Submit blind quote","لا توجد طلبات مفتوحة حالياً.":"No open requests right now.",
+"لا يوجد مزود معتمد بعد":"No approved provider yet","معتمد":"Approved","بانتظار الاعتماد":"Pending approval",
+"لا يوجد مزودون مسجلون بعد.":"No registered providers yet.","إيقاف":"Suspend","اعتماد":"Approve",
+"ادخل رمز الإدارة لعرض المزودين واعتمادهم.":"Enter the admin code to view and approve providers.",
+"لا يوجد مزودون بعد.":"No providers yet.","ادخل رمز الإدارة لعرض كل الطلبات.":"Enter the admin code to view all requests.",
+"لا توجد طلبات بعد.":"No requests yet.",
+"الطلبات والعروض محفوظة في قاعدة بيانات مشتركة وتصل بين الأجهزة. البيانات التجريبية موسومة ويمكن حذفها من الإدارة.":"Requests and quotes are stored in a shared database across devices. Demo data is marked and can be deleted by admin."
+};
+const PH={"مثال: باب حديد خارجي مع دهان حراري":"e.g. External iron door with heat paint","مثال: 120×220 سم":"e.g. 120×220 cm","الاسم":"Name","اسم المنشأة":"Business name","رمز الإدارة السري":"Secret admin code","اكتب اسم الحي":"Type the district name"};
+const origText=new WeakMap();
+function applyTranslations(){
+  document.documentElement.lang=lang;
+  document.documentElement.dir=lang==="en"?"ltr":"rtl";
+  document.title=lang==="en"?"Masnaek Plus | Manufacturing & Maintenance Requests":"مصنعك بلس | تطبيق طلبات التصنيع والصيانة";
+  document.getElementById("langBtn").textContent=lang==="en"?"العربية":"English";
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+  nodes.forEach(n=>{
+    if(!origText.has(n))origText.set(n,n.nodeValue);
+    const orig=origText.get(n),key=orig.trim();
+    if(lang==="en"&&EN[key])n.nodeValue=orig.replace(key,EN[key]);
+    else if(lang==="ar")n.nodeValue=orig;
+    else{
+      let v=orig;
+      [["عرض أعمى رقم","Blind quote #"],["هوية المزود مخفية","provider identity hidden"],["قدمت عرضاً بسعر","You quoted"],["(تجريبي)","(demo)"]].forEach(([a,b])=>{v=v.split(a).join(b)});
+      n.nodeValue=v;
+    }
+  });
+  document.querySelectorAll("[placeholder]").forEach(el=>{
+    if(!el.dataset.phAr)el.dataset.phAr=el.placeholder;
+    el.placeholder=lang==="en"?(PH[el.dataset.phAr]||el.dataset.phAr):el.dataset.phAr;
+  });
+  refreshRefShare();
+}
+document.getElementById("langBtn").addEventListener("click",()=>{
+  lang=lang==="en"?"ar":"en";localStorage.setItem("masnaek-lang",lang);
+  validateCoupon(false);render();applyTranslations();
+});
+
+render();applyTranslations();validateCoupon(false);refreshRemote();
 
 /* التثبيت على الجوال */
 let deferred=null;
