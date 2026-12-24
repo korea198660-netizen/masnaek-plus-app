@@ -24,15 +24,15 @@ function clean(value, max = 500) {
   return String(value ?? "").trim().slice(0, max);
 }
 function requireFields(body, fields) {
-  for (const field of fields) if (!clean(body[field])) throw new HttpError(400, `الحقل مطلوب: ${field}`);
+  for (const field of fields) if (!clean(body[field])) throw new HttpError(400, `هالحقل مطلوب: ${field}`);
 }
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 async function bodyJson(request) {
   const text = await request.text();
-  if (text.length > 1_200_000) throw new HttpError(413, "حجم الطلب كبير؛ صغّر الصورة وحاول مجدداً");
-  try { return text ? JSON.parse(text) : {}; } catch { throw new HttpError(400, "JSON غير صالح"); }
+  if (text.length > 1_200_000) throw new HttpError(413, "حجم الطلب كبير، صغّر الصورة وحاول مرة ثانية");
+  try { return text ? JSON.parse(text) : {}; } catch { throw new HttpError(400, "صيغة البيانات مو صالحة"); }
 }
 function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -48,16 +48,16 @@ function bearer(request) {
 }
 async function customerAuth(request, env) {
   const token = bearer(request);
-  if (!token) throw new HttpError(401, "يلزم تسجيل العميل أولاً");
+  if (!token) throw new HttpError(401, "لازم تسجّل كعميل أولاً");
   const row = await env.DB.prepare("SELECT id,name,phone,is_demo FROM customers WHERE token_hash=?").bind(await sha256(token)).first();
-  if (!row) throw new HttpError(401, "جلسة العميل غير صالحة");
+  if (!row) throw new HttpError(401, "جلسة العميل مو صالحة");
   return row;
 }
 async function providerAuth(request, env) {
   const token = request.headers.get("x-provider-token") || "";
-  if (!token) throw new HttpError(401, "يلزم تسجيل المزود أولاً");
+  if (!token) throw new HttpError(401, "لازم تسجّل كمزود أولاً");
   const row = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo FROM providers WHERE token_hash=?").bind(await sha256(token)).first();
-  if (!row) throw new HttpError(401, "جلسة المزود غير صالحة");
+  if (!row) throw new HttpError(401, "جلسة المزود مو صالحة");
   return row;
 }
 const ADMIN_PASSWORD_ITERATIONS = 120000;
@@ -83,10 +83,10 @@ function normalizeAdminUsername(value) {
 }
 function validateAdminCredentials(username, password) {
   if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) {
-    throw new HttpError(400, "اسم حساب الإدارة يجب أن يكون 3 إلى 40 حرفاً إنجليزياً أو رقماً أو . _ -");
+    throw new HttpError(400, "اسم حساب الإدارة لازم يكون من 3 إلى 40 حرف إنجليزي أو رقم أو . _ -");
   }
   if (String(password || "").length < 12 || String(password || "").length > 200) {
-    throw new HttpError(400, "كلمة سر الإدارة يجب أن تكون 12 حرفاً على الأقل");
+    throw new HttpError(400, "كلمة سر الإدارة لازم تكون 12 حرف على الأقل");
   }
 }
 async function hashAdminPassword(password, saltHex = bytesToHex(crypto.getRandomValues(new Uint8Array(16))), iterations = ADMIN_PASSWORD_ITERATIONS) {
@@ -138,7 +138,7 @@ async function adminAuth(request, env) {
   if (recoveryTokenValid(request, env)) return { recovery: true, username: "recovery" };
   let session = null;
   try { session = await adminSessionAuth(request, env); } catch { session = null; }
-  if (!session) throw new HttpError(401, "يلزم تسجيل دخول الإدارة باسم الحساب وكلمة السر");
+  if (!session) throw new HttpError(401, "لازم تسجّل دخولك للإدارة باسم الحساب وكلمة السر");
   return session;
 }
 async function recordAdminLoginAttempt(env, request, usernameNorm, success) {
@@ -155,7 +155,7 @@ async function assertAdminLoginNotRateLimited(env, request, usernameNorm) {
     SELECT COUNT(*) AS n FROM admin_login_attempts
     WHERE username_norm=? AND ip_hash=? AND success=0 AND created_at >= datetime('now','-15 minutes')`)
     .bind(usernameNorm, ipHash).first();
-  if (Number(row?.n || 0) >= 5) throw new HttpError(429, "محاولات دخول كثيرة؛ انتظر 15 دقيقة وحاول مجدداً");
+  if (Number(row?.n || 0) >= 5) throw new HttpError(429, "محاولات الدخول كثيرة، انتظر 15 دقيقة وحاول مرة ثانية");
 }
 async function maxProviders(env) {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key='max_providers'").first();
@@ -225,7 +225,7 @@ export default {
     const path = url.pathname.replace(/\/$/, "") || "/";
     if (request.method === "OPTIONS") return json({ ok: true }, 200, origin);
     try {
-      if (!env.DB) throw new HttpError(503, "قاعدة البيانات غير مربوطة بعد");
+      if (!env.DB) throw new HttpError(503, "قاعدة البيانات ما ارتبطت للحين");
       if (request.method === "GET" && path === "/health") {
         const row = await env.DB.prepare("SELECT value FROM settings WHERE key='max_providers'").first();
         return json({ ok: true, service: "masnaek-plus-api", database: "connected", maxProviders: Number(row?.value || 6) }, 200, origin);
@@ -251,7 +251,7 @@ export default {
       }
       if (request.method === "POST" && path === "/api/providers") {
         const body = await bodyJson(request); requireFields(body, ["name", "category", "phone"]);
-        if (!CATEGORIES.has(body.category)) throw new HttpError(400, "تخصص غير صالح");
+        if (!CATEGORIES.has(body.category)) throw new HttpError(400, "التخصص مو صالح");
         const id = crypto.randomUUID(), token = randomToken();
         await env.DB.prepare("INSERT INTO providers(id,name,category,phone,district,token_hash) VALUES (?,?,?,?,?,?)")
           .bind(id, clean(body.name, 160), body.category, clean(body.phone, 40), clean(body.district, 120), await sha256(token)).run();
@@ -260,9 +260,9 @@ export default {
       if (request.method === "POST" && path === "/api/requests") {
         const customer = await customerAuth(request, env);
         const body = await bodyJson(request); requireFields(body, ["type", "category", "description"]);
-        if (!TYPES.has(body.type) || !CATEGORIES.has(body.category)) throw new HttpError(400, "نوع الطلب أو التخصص غير صالح");
+        if (!TYPES.has(body.type) || !CATEGORIES.has(body.category)) throw new HttpError(400, "نوع الطلب أو التخصص مو صالح");
         const photo = clean(body.photoDataUrl, 900_000);
-        if (photo && !/^data:image\/(png|jpeg|jpg|webp);base64,/.test(photo)) throw new HttpError(400, "صيغة الصورة غير مدعومة");
+        if (photo && !/^data:image\/(png|jpeg|jpg|webp);base64,/.test(photo)) throw new HttpError(400, "صيغة الصورة مو مدعومة");
         const id = crypto.randomUUID();
         const code = "MP-" + Math.floor(1000 + Math.random() * 9000) + "-" + id.slice(0, 4).toUpperCase();
         await env.DB.prepare(`INSERT INTO requests(id,code,customer_id,request_type,category,description,dimensions,district,photo_data_url,is_demo)
@@ -276,17 +276,17 @@ export default {
         if (!provider.approved) throw new HttpError(403, "المزود بانتظار اعتماد الإدارة");
         const body = await bodyJson(request); requireFields(body, ["requestId"]);
         const price = Number(body.price);
-        if (!Number.isFinite(price) || price <= 0) throw new HttpError(400, "اكتب سعراً صحيحاً");
+        if (!Number.isFinite(price) || price <= 0) throw new HttpError(400, "حط سعر صحيح");
         const invited = await env.DB.prepare(`SELECT r.id,r.is_demo FROM request_invitations i JOIN requests r ON r.id=i.request_id
           WHERE i.request_id=? AND i.provider_id=? AND r.chosen_quote_id IS NULL AND r.status='بانتظار العروض'`)
           .bind(body.requestId, provider.id).first();
-        if (!invited) throw new HttpError(403, "هذا الطلب غير متاح لهذا المزود");
+        if (!invited) throw new HttpError(403, "هالطلب مو متاح لهالمزود");
         const id = crypto.randomUUID();
         try {
           await env.DB.prepare("INSERT INTO quotes(id,request_id,provider_id,price,duration,warranty,is_demo) VALUES (?,?,?,?,?,?,?)")
             .bind(id, body.requestId, provider.id, price, clean(body.duration, 120), clean(body.warranty, 200), invited.is_demo || provider.is_demo ? 1 : 0).run();
         } catch (e) {
-          if (String(e).includes("UNIQUE")) throw new HttpError(409, "قدمت عرضاً على هذا الطلب من قبل");
+          if (String(e).includes("UNIQUE")) throw new HttpError(409, "قدّمت عرض على هالطلب من قبل");
           throw e;
         }
         return json({ ok: true, quote: { id } }, 201, origin);
@@ -298,7 +298,7 @@ export default {
         const quote = await env.DB.prepare(`SELECT q.id FROM quotes q JOIN requests r ON r.id=q.request_id
           WHERE q.id=? AND q.request_id=? AND r.customer_id=? AND r.chosen_quote_id IS NULL`)
           .bind(body.quoteId, choose[1], customer.id).first();
-        if (!quote) throw new HttpError(404, "العرض غير موجود أو تم الاختيار من قبل");
+        if (!quote) throw new HttpError(404, "العرض مو موجود أو تم الاختيار من قبل");
         await env.DB.prepare("UPDATE requests SET chosen_quote_id=?,status='تم اختيار مزود',updated_at=datetime('now') WHERE id=? AND customer_id=?")
           .bind(body.quoteId, choose[1], customer.id).run();
         return json({ ok: true }, 200, origin);
@@ -311,7 +311,7 @@ export default {
         if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new HttpError(400, "التقييم من 1 إلى 5");
         const row = await env.DB.prepare(`SELECT r.id,r.is_demo,q.provider_id FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id
           WHERE r.id=? AND r.customer_id=?`).bind(rating[1], customer.id).first();
-        if (!row) throw new HttpError(404, "اختر عرضاً أولاً قبل التقييم");
+        if (!row) throw new HttpError(404, "اختر عرض أولاً قبل التقييم");
         await env.DB.prepare(`INSERT INTO ratings(id,request_id,customer_id,provider_id,stars,is_demo) VALUES (?,?,?,?,?,?)
           ON CONFLICT(request_id) DO UPDATE SET stars=excluded.stars`)
           .bind(crypto.randomUUID(), row.id, customer.id, row.provider_id, stars, row.is_demo).run();
@@ -329,11 +329,11 @@ export default {
         return json({ ok: true, setupRequired, authenticated: !!account, username: account?.username || null }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/admin/setup") {
-        if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز إعداد الإدارة غير صالح");
+        if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز إعداد الإدارة مو صالح");
         const body = await bodyJson(request);
         const username = normalizeAdminUsername(body.username);
         validateAdminCredentials(username, body.password);
-        if ((await adminAccountCount(env)) > 0) throw new HttpError(409, "حساب الإدارة الأول موجود بالفعل؛ سجّل الدخول أو استخدم الاسترداد");
+        if ((await adminAccountCount(env)) > 0) throw new HttpError(409, "حساب الإدارة الأول موجود من قبل، سجّل دخولك أو استخدم الاسترداد");
         const id = crypto.randomUUID();
         const hashed = await hashAdminPassword(body.password);
         await env.DB.prepare(`INSERT INTO admin_accounts
@@ -352,7 +352,7 @@ export default {
         const account = await env.DB.prepare("SELECT * FROM admin_accounts WHERE username_norm=? AND active=1").bind(username).first();
         const valid = await verifyAdminPassword(body.password, account);
         await recordAdminLoginAttempt(env, request, username, valid);
-        if (!valid) throw new HttpError(401, "اسم حساب الإدارة أو كلمة السر غير صحيحة");
+        if (!valid) throw new HttpError(401, "اسم حساب الإدارة أو كلمة السر مو صحيحة");
         await env.DB.prepare("UPDATE admin_accounts SET last_login_at=datetime('now'),updated_at=datetime('now') WHERE id=?").bind(account.id).run();
         const session = await createAdminSession(env, account.id);
         await logAdmin(env, "admin_login", "admin_account", account.id, account.username);
@@ -368,11 +368,11 @@ export default {
       }
       if (request.method === "POST" && path === "/api/admin/change-password") {
         const account = await adminSessionAuth(request, env);
-        if (!account) throw new HttpError(401, "يلزم تسجيل دخول الإدارة أولاً");
+        if (!account) throw new HttpError(401, "لازم تسجّل دخولك للإدارة أولاً");
         const body = await bodyJson(request);
         validateAdminCredentials(account.username_norm, body.newPassword);
         const stored = await env.DB.prepare("SELECT * FROM admin_accounts WHERE id=? AND active=1").bind(account.id).first();
-        if (!(await verifyAdminPassword(body.currentPassword, stored))) throw new HttpError(401, "كلمة السر الحالية غير صحيحة");
+        if (!(await verifyAdminPassword(body.currentPassword, stored))) throw new HttpError(401, "كلمة السر الحالية مو صحيحة");
         const hashed = await hashAdminPassword(body.newPassword);
         await env.DB.prepare(`UPDATE admin_accounts
           SET password_hash=?,password_salt=?,password_iterations=?,updated_at=datetime('now') WHERE id=?`)
@@ -383,12 +383,12 @@ export default {
         return json({ ok: true }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/admin/recovery/reset-password") {
-        if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز استرداد الإدارة غير صالح");
+        if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز استرداد الإدارة مو صالح");
         const body = await bodyJson(request);
         const username = normalizeAdminUsername(body.username);
         validateAdminCredentials(username, body.newPassword);
         const account = await env.DB.prepare("SELECT id,username FROM admin_accounts WHERE username_norm=?").bind(username).first();
-        if (!account) throw new HttpError(404, "حساب الإدارة غير موجود");
+        if (!account) throw new HttpError(404, "حساب الإدارة مو موجود");
         const hashed = await hashAdminPassword(body.newPassword);
         await env.DB.prepare(`UPDATE admin_accounts
           SET password_hash=?,password_salt=?,password_iterations=?,active=1,updated_at=datetime('now') WHERE id=?`)
@@ -420,14 +420,14 @@ export default {
           const body = await bodyJson(request);
           const approved = body.approved ? 1 : 0;
           const result = await env.DB.prepare("UPDATE providers SET approved=?,updated_at=datetime('now') WHERE id=?").bind(approved, approve[1]).run();
-          if (!result.meta?.changes) throw new HttpError(404, "المزود غير موجود");
+          if (!result.meta?.changes) throw new HttpError(404, "المزود مو موجود");
           await logAdmin(env, approved ? "approve_provider" : "suspend_provider", "provider", approve[1]);
           return json({ ok: true }, 200, origin);
         }
         if (request.method === "PUT" && path === "/api/admin/settings") {
           const body = await bodyJson(request);
           const value = Number(body.maxProviders);
-          if (![6, 12].includes(value)) throw new HttpError(400, "الحد المسموح 6 أو 12 فقط");
+          if (![6, 12].includes(value)) throw new HttpError(400, "الحد المسموح 6 أو 12 بس");
           await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES ('max_providers',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
             .bind(String(value)).run();
           await logAdmin(env, "update_max_providers", "settings", "max_providers", String(value));
@@ -436,7 +436,7 @@ export default {
         const reinvite = path.match(/^\/api\/admin\/requests\/([^/]+)\/invite$/);
         if (request.method === "POST" && reinvite) {
           const row = await env.DB.prepare("SELECT id,category FROM requests WHERE id=? AND chosen_quote_id IS NULL").bind(reinvite[1]).first();
-          if (!row) throw new HttpError(404, "الطلب غير موجود أو مغلق");
+          if (!row) throw new HttpError(404, "الطلب مو موجود أو مغلق");
           const invited = await inviteProviders(env, row);
           await logAdmin(env, "invite_providers", "request", row.id, String(invited));
           return json({ ok: true, invited }, 200, origin);
@@ -480,10 +480,10 @@ export default {
           return json({ ok: true }, 200, origin);
         }
       }
-      throw new HttpError(404, "المسار غير موجود");
+      throw new HttpError(404, "هالمسار مو موجود");
     } catch (error) {
       const status = error instanceof HttpError ? error.status : 500;
-      return json({ ok: false, error: status === 500 ? "حدث خطأ في الخادم" : error.message }, status, origin);
+      return json({ ok: false, error: status === 500 ? "صار خطأ بالخادم" : error.message }, status, origin);
     }
   },
 };
