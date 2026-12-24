@@ -27,7 +27,31 @@
 <meta name="twitter:image:alt" content="شعار مصنعك بلس">
 <meta name="robots" content="index,follow">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"مصنعك بلس","applicationCategory":"BusinessApplication","operatingSystem":"Web","url":"https://korea198660-netizen.github.io/masnaek-plus-app/","inLanguage":["ar","en"],"telephone":"+966507732879","email":"info@masnaekplus.com","areaServed":"Riyadh"}</script>
-<link rel="manifest" href="manifest.webmanifest?v=10">
+<link rel="manifest" href="manifest.webmanifest?v=11">
+<script>
+/* التقط حدث التثبيت مبكراً؛ كروم قد يطلقه قبل اكتمال تحميل جسم الصفحة. */
+window.__masnaekDeferredInstallPrompt=null;
+window.__masnaekAppInstalled=false;
+window.addEventListener("beforeinstallprompt",function(event){
+  event.preventDefault();
+  window.__masnaekDeferredInstallPrompt=event;
+  window.dispatchEvent(new Event("masnaek-install-ready"));
+});
+window.addEventListener("appinstalled",function(){
+  window.__masnaekDeferredInstallPrompt=null;
+  window.__masnaekAppInstalled=true;
+  window.dispatchEvent(new Event("masnaek-app-installed"));
+});
+if("serviceWorker" in navigator){
+  var hadController=!!navigator.serviceWorker.controller;
+  var swReloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",function(){
+    if(hadController&&!swReloaded){swReloaded=true;location.reload()}
+  });
+  navigator.serviceWorker.register("sw.js?v=21",{scope:"./",updateViaCache:"none"})
+    .then(function(reg){return reg.update()}).catch(function(){});
+}
+</script>
 <link rel="icon" href="icons/icon-192.png?v=10" sizes="192x192" type="image/png">
 <link rel="icon" href="icon.svg?v=10" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=10" sizes="180x180">
@@ -1795,7 +1819,7 @@ document.getElementById("langBtn").addEventListener("click",()=>{
 render();applyTranslations();validateCoupon(false);refreshRemote();
 
 /* تحميل وتثبيت التطبيق */
-let deferred=null;
+let deferred=window.__masnaekDeferredInstallPrompt||null;
 const installHelp=document.getElementById("installHelp");
 const installSteps=document.getElementById("installSteps");
 const installNowBtn=document.getElementById("installNowBtn");
@@ -1817,20 +1841,27 @@ function showInstallHelp(){
   installHelp.scrollIntoView({behavior:"smooth",block:"center"});
 }
 async function runInstallPrompt(){
+  deferred=deferred||window.__masnaekDeferredInstallPrompt||null;
   if(!deferred){showInstallHelp();return}
-  const promptEvent=deferred;deferred=null;installNowBtn.hidden=true;
+  const promptEvent=deferred;deferred=null;window.__masnaekDeferredInstallPrompt=null;installNowBtn.hidden=true;
   promptEvent.prompt();
   const choice=await promptEvent.userChoice.catch(()=>null);
   if(choice&&choice.outcome==="accepted"){installSteps.innerHTML="<p class=\"muted\"><b>تمام، جارٍ تثبيت «مصنعك بلس».</b> بتلقاه باسمه وشعاره على الشاشة الرئيسية.</p>";installHelp.classList.remove("hidden")}
   else showInstallHelp();
 }
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;installNowBtn.hidden=false});
-window.addEventListener("appinstalled",()=>{deferred=null;installNowBtn.hidden=true;installSteps.innerHTML="<p class=\"muted\"><b>تم تثبيت «مصنعك بلس».</b> افتحه من الأيقونة على الشاشة الرئيسية.</p>";installHelp.classList.remove("hidden")});
-["heroInstallBtn","installBtn"].forEach(id=>document.getElementById(id).addEventListener("click",()=>{if(deferred)runInstallPrompt();else showInstallHelp()}));
+function syncDeferredInstallPrompt(){
+  deferred=window.__masnaekDeferredInstallPrompt||deferred;
+  installNowBtn.hidden=!deferred||isStandaloneApp();
+}
+window.addEventListener("masnaek-install-ready",syncDeferredInstallPrompt);
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;window.__masnaekDeferredInstallPrompt=e;installNowBtn.hidden=false});
+window.addEventListener("masnaek-app-installed",()=>{deferred=null;installNowBtn.hidden=true;installSteps.innerHTML="<p class=\"muted\"><b>تم تثبيت «مصنعك بلس».</b> افتحه من الأيقونة على الشاشة الرئيسية.</p>";installHelp.classList.remove("hidden")});
+window.addEventListener("appinstalled",()=>{deferred=null;window.__masnaekDeferredInstallPrompt=null;installNowBtn.hidden=true});
+["heroInstallBtn","installBtn"].forEach(id=>document.getElementById(id).addEventListener("click",()=>{syncDeferredInstallPrompt();if(deferred)runInstallPrompt();else showInstallHelp()}));
 installNowBtn.addEventListener("click",runInstallPrompt);
 document.getElementById("installHelpClose").addEventListener("click",()=>installHelp.classList.add("hidden"));
-if(isStandaloneApp()){document.getElementById("heroInstallBtn").textContent="التطبيق مثبّت عندك";document.getElementById("installBtn").textContent="التطبيق مثبّت عندك"}
-if("serviceWorker" in navigator){const hadController=!!navigator.serviceWorker.controller;let swReloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadController&&!swReloaded){swReloaded=true;location.reload()}});navigator.serviceWorker.register("sw.js?v=20",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{})}
+syncDeferredInstallPrompt();
+if(isStandaloneApp()||window.__masnaekAppInstalled){document.getElementById("heroInstallBtn").textContent="التطبيق مثبّت عندك";document.getElementById("installBtn").textContent="التطبيق مثبّت عندك"}
 </script>
 </body>
 </html>

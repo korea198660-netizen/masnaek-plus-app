@@ -8,6 +8,10 @@
   "description": "منصة سعودية بالرياض تربطك بالمصانع والورش والفنيين لخدمات التصنيع والصيانة والتوريد.",
   "dir": "rtl",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "icons": [
     {
       "purpose": "any",
@@ -59,10 +63,9 @@
     }
   ],
   "id": "./index.html",
-  "lang": "ar",
+  "lang": "ar-SA",
   "name": "مصنعك بلس",
   "scope": "./",
-  "screenshots": [],
   "short_name": "مصنعك بلس",
   "start_url": "./index.html",
   "theme_color": "#0b2e35"
