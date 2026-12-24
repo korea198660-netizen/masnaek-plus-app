@@ -243,6 +243,126 @@ async function settingValue(env, key, fallback = "") {
     return row?.value ?? fallback;
   } catch { return fallback; }
 }
+const PROVIDERS_SHEET_CSV_URL =
+  "https://docs.google.com/spreadsheets/d/13zRzevtEIkaSZqC8BKh84H47H0q3ET8N/export?format=csv&gid=121035770";
+const SHEET_SECTION_CATEGORIES = new Map([
+  ["قسم الحديد", "حديد"],
+  ["قسم الالومنيوم", "ألومنيوم"],
+  ["قسم الألومنيوم", "ألومنيوم"],
+  ["قسم الاخشاب", "خشب"],
+  ["قسم الأخشاب", "خشب"],
+  ["قسم الزجاج", "زجاج"],
+  ["قسم الستانلس ستيل", "ستانلس ستيل"],
+]);
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  const source = String(text || "").replace(/^\uFEFF/, "");
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quoted) {
+      if (ch === '"' && source[i + 1] === '"') { field += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") { row.push(field); field = ""; }
+    else if (ch === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+    else if (ch !== "\r") field += ch;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+function normalizeSaudiPhone(raw) {
+  const arabicDigits = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹";
+  const translated = String(raw || "").replace(/[٠-٩۰-۹]/g, (d) => String(arabicDigits.indexOf(d) % 10));
+  for (const part of translated.split(/[/,;|\\]+|\s+و\s+/)) {
+    const digits = part.replace(/\D/g, "");
+    if (/^05\d{8}$/.test(digits)) return digits;
+    if (/^5\d{8}$/.test(digits)) return "0" + digits;
+    if (/^9665\d{8}$/.test(digits)) return "0" + digits.slice(3);
+    if (/^009665\d{8}$/.test(digits)) return "0" + digits.slice(5);
+  }
+  return "";
+}
+async function importProvidersFromSheet(env) {
+  let response;
+  try {
+    response = await fetch(PROVIDERS_SHEET_CSV_URL, { headers: { accept: "text/csv" } });
+  } catch {
+    throw new HttpError(502, "ما قدرنا نوصل لملف المزودين الحين، حاول مرة ثانية");
+  }
+  if (!response.ok) throw new HttpError(502, "ما قدرنا نقرأ ملف المزودين الحين، حاول مرة ثانية");
+  const text = await response.text();
+  if (text.length > 2_000_000) throw new HttpError(502, "ملف المزودين أكبر من الحد المسموح للاستيراد");
+  const rows = parseCsv(text);
+  const sections = [];
+  for (let start = 0; start < (rows[0] || []).length; start++) {
+    const category = SHEET_SECTION_CATEGORIES.get(clean(rows[0][start], 80));
+    if (category) sections.push({ start, category });
+  }
+  const headerIndex = rows.findIndex((row) =>
+    sections.length && sections.every(({ start }) =>
+      clean(row[start], 40) === "الموقع" && clean(row[start + 2], 40) === "رقم التواصل"));
+  if (sections.length !== 5 || headerIndex < 0) {
+    throw new HttpError(502, "ترتيب أعمدة ملف المزودين تغيّر، وقّفنا الاستيراد حتى ما تدخل بيانات غلط");
+  }
+
+  const counts = {
+    total: 0, valid: 0, inserted: 0, duplicatesInSheet: 0,
+    invalidOrMissingPhone: 0, missingName: 0, skippedExisting: 0,
+    byCategory: {}, insertedByCategory: {},
+  };
+  for (const category of CATEGORIES) { counts.byCategory[category] = 0; counts.insertedByCategory[category] = 0; }
+  const seen = new Set();
+  const statements = [];
+  const statementCategories = [];
+
+  for (const row of rows.slice(headerIndex + 1)) {
+    for (const { start, category } of sections) {
+      const [location, subcategory, phoneRaw, responsible, factory] =
+        row.slice(start, start + 5).map((value) => clean(value, 300));
+      if (![location, subcategory, phoneRaw, responsible, factory].some(Boolean)) continue;
+      counts.total++;
+      if (!factory && !responsible) { counts.missingName++; continue; }
+      const phone = normalizeSaudiPhone(phoneRaw);
+      if (!phone) { counts.invalidOrMissingPhone++; continue; }
+      const key = `${phone}|${category}`;
+      if (seen.has(key)) { counts.duplicatesInSheet++; continue; }
+      seen.add(key);
+      counts.valid++;
+      counts.byCategory[category]++;
+
+      let name = factory || responsible;
+      if (factory && responsible && !factory.includes(responsible)) name = `${factory} (المسئول: ${responsible})`;
+      const serviceAreas = [location, subcategory].filter(Boolean).join(" — ");
+      const idHash = await sha256(`masnaek-import-v1|${category}|${phone}`);
+      const id = `${idHash.slice(0, 8)}-${idHash.slice(8, 12)}-5${idHash.slice(13, 16)}-a${idHash.slice(17, 20)}-${idHash.slice(20, 32)}`;
+      const tokenHash = await sha256(`masnaek-import-token-v1|${category}|${phone}`);
+      statements.push(env.DB.prepare(`INSERT OR IGNORE INTO providers
+        (id,name,category,phone,district,token_hash,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status)
+        SELECT ?,?,?,?,?,?,0,0,'','',?,'بانتظار التوثيق'
+        WHERE NOT EXISTS (SELECT 1 FROM providers WHERE phone=? AND category=?)`)
+        .bind(id, clean(name, 300), category, phone, location, tokenHash, serviceAreas, phone, category));
+      statementCategories.push(category);
+    }
+  }
+
+  if (statements.length) {
+    const results = await env.DB.batch(statements);
+    results.forEach((result, index) => {
+      const changed = Number(result?.meta?.changes || 0);
+      if (changed > 0) {
+        counts.inserted += changed;
+        counts.insertedByCategory[statementCategories[index]] += changed;
+      } else counts.skippedExisting++;
+    });
+  }
+  await logAdmin(env, "import_providers_sheet", "providers", "",
+    `total=${counts.total};valid=${counts.valid};inserted=${counts.inserted}`);
+  await logEvent(env, "providers_imported", "providers", "",
+    `total=${counts.total};valid=${counts.valid};inserted=${counts.inserted}`);
+  return counts;
+}
 function publicRequest(r) {
   return {
     id: r.id, code: r.code, type: r.request_type, category: r.category, description: r.description,
@@ -523,6 +643,12 @@ export default {
           .bind(account.id).run();
         await logAdmin(env, "admin_recovery_reset_password", "admin_account", account.id, account.username);
         return json({ ok: true }, 200, origin);
+      }
+
+      if (request.method === "POST" && path === "/api/admin/import/providers-sheet") {
+        if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز إعداد الإدارة مو صالح");
+        const counts = await importProvidersFromSheet(env);
+        return json({ ok: true, message: "تم استيراد المزودين وهم بانتظار الاعتماد والتوثيق", counts }, 200, origin);
       }
 
       if (path.startsWith("/api/admin/")) {

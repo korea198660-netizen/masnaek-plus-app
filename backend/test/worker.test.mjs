@@ -163,6 +163,62 @@ assert.equal(r.status, 200);
 assert.equal(JSON.stringify(r.data.backup).includes("token_hash"), false);
 assert.ok(r.data.backup.tables.invoices.length >= 1);
 
+// استيراد مزودين من شيت بأقسام جنباً إلى جنب: محمي بسر الإعداد فقط وبلا أرقام في الاستجابة
+{
+  const specs = [
+    ["قسم الحديد", 25, 2, 3], ["قسم الالومنيوم", 32, 0, 0], ["قسم الاخشاب", 26, 0, 2],
+    ["قسم الزجاج", 24, 0, 2], ["قسم الستانلس ستيل", 16, 1, 0],
+  ];
+  let seq = 10000000;
+  const nextPhone = () => "05" + String(seq++);
+  const sectionRows = specs.map(([label, valid, duplicates, invalid]) => {
+    const rows = [];
+    let firstPhone = "";
+    for (let i = 0; i < valid; i++) {
+      const phone = nextPhone();
+      if (!firstPhone) firstPhone = phone;
+      rows.push(["الصناعية القديمة", "فئة", i === 0 ? `${phone.slice(1)} / ${nextPhone()}` : phone, "مسئول", `مصنع ${label} ${i}`]);
+    }
+    for (let i = 0; i < duplicates; i++) rows.push(["السلي", "فئة", firstPhone, "مسئول", "مكرر"]);
+    for (let i = 0; i < invalid; i++) rows.push(["السلي", "فئة", i === 0 ? "" : "114552094", "مسئول", "رقم غير صالح"]);
+    return rows;
+  });
+  const maxRows = Math.max(...sectionRows.map((rows) => rows.length));
+  const csvRows = [
+    specs.map(([label]) => label).join(",,,,,,"),
+    "",
+    specs.map(() => "الموقع,الفئة الفرعية,رقم التواصل,المسئول,المصنع").join(",,"),
+  ];
+  for (let i = 0; i < maxRows; i++) {
+    csvRows.push(sectionRows.map((rows) => (rows[i] || ["", "", "", "", ""]).join(",")).join(",,"));
+  }
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /export\?format=csv&gid=121035770/);
+    return new Response(csvRows.join("\n"), { status: 200, headers: { "content-type": "text/csv" } });
+  };
+  try {
+    r = await call("/api/admin/import/providers-sheet", { method: "POST", body: "{}" });
+    assert.equal(r.status, 401);
+    r = await call("/api/admin/import/providers-sheet", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: "{}" });
+    assert.equal(r.status, 200);
+    assert.deepEqual(
+      [r.data.counts.total, r.data.counts.valid, r.data.counts.inserted, r.data.counts.duplicatesInSheet, r.data.counts.invalidOrMissingPhone],
+      [133, 123, 123, 3, 7]);
+    assert.deepEqual(r.data.counts.byCategory, { "حديد": 25, "ألومنيوم": 32, "خشب": 26, "زجاج": 24, "ستانلس ستيل": 16 });
+    assert.equal(JSON.stringify(r.data).includes("0510000000"), false);
+    r = await call("/api/admin/import/providers-sheet", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: "{}" });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.counts.inserted, 0);
+    assert.equal(r.data.counts.skippedExisting, 123);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const imported = sqlite.prepare(`SELECT COUNT(*) AS n FROM providers
+    WHERE approved=0 AND is_demo=0 AND verification_status='بانتظار التوثيق'`).get();
+  assert.equal(imported.n, 123);
+}
+
 r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ maxProviders: 12 }) });
 assert.equal(r.data.maxProviders, 12);
 r = await call("/api/admin/demo/seed", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: "{}" });
