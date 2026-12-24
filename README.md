@@ -18,6 +18,6 @@
 
 - الجوال: 0507732879
 - واتساب: https://wa.me/966507732879
-- البريد: info@masnaekplus.com · sales@masnaekplus.com
+- البريد: info@masnaekplus.com · sales@masnaekplus.com · Support@masnaekplus.com
 - الموقع: https://masnaekplus.com/
 - إنستجرام: https://www.instagram.com/masnaek2025/
