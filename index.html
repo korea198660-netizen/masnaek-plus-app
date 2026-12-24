@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://masnaek-plus-api.korea198660.workers.dev; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>مصنعك بلس</title>
 <meta name="description" content="مصنعك بلس منصة سعودية بالرياض تربطك بالمصانع والورش والفنيين لخدمات التصنيع والصيانة والتوريد.">
 <meta name="theme-color" content="#0b2e35">
@@ -10,8 +12,8 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ar_SA">
 <meta property="og:site_name" content="مصنعك بلس">
-<meta property="og:title" content="مصنعك بلس | اطلب مرة وحدة وقارن عروضاً أعمى">
-<meta property="og:description" content="اطلب تصنيع أو صيانة أو توريد بالرياض، وتوصلك عروض أعمى من مزودين معتمدين بدون ما تنكشف بياناتك قبل الاختيار.">
+<meta property="og:title" content="مصنعك بلس | اطلب مرة وحدة وقارن عروضاً عمياء">
+<meta property="og:description" content="اطلب تصنيع أو صيانة أو توريد بالرياض، وتوصلك عروض عمياء من مزودين معتمدين بدون ما تنكشف بياناتك قبل الاختيار.">
 <meta property="og:url" content="https://korea198660-netizen.github.io/masnaek-plus-app/">
 <meta property="og:image" content="https://korea198660-netizen.github.io/masnaek-plus-app/icons/icon-512.png?v=10">
 <meta property="og:image:type" content="image/png">
@@ -19,8 +21,8 @@
 <meta property="og:image:height" content="512">
 <meta property="og:image:alt" content="شعار مصنعك بلس">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="مصنعك بلس | اطلب مرة وحدة وقارن عروضاً أعمى">
-<meta name="twitter:description" content="اطلب تصنيع أو صيانة أو توريد بالرياض، وتوصلك عروض أعمى من مزودين معتمدين بدون ما تنكشف بياناتك قبل الاختيار.">
+<meta name="twitter:title" content="مصنعك بلس | اطلب مرة وحدة وقارن عروضاً عمياء">
+<meta name="twitter:description" content="اطلب تصنيع أو صيانة أو توريد بالرياض، وتوصلك عروض عمياء من مزودين معتمدين بدون ما تنكشف بياناتك قبل الاختيار.">
 <meta name="twitter:image" content="https://korea198660-netizen.github.io/masnaek-plus-app/icons/icon-512.png?v=10">
 <meta name="twitter:image:alt" content="شعار مصنعك بلس">
 <meta name="robots" content="index,follow">
@@ -35,7 +37,7 @@
 <meta name="application-name" content="مصنعك بلس">
 <meta name="mobile-web-app-capable" content="yes">
 <style>
-:root{--bg:#f4f6f6;--card:#fff;--ink:#12262b;--muted:#5b7076;--brand:#0b2e35;--accent:#e8a33d;--accent2:#178a6c;--line:#dde6e8;--danger:#c0392b}
+:root{--bg:#f4f6f6;--card:#fff;--ink:#12262b;--muted:#5b7076;--brand:#0b2e35;--accent:#e8a33d;--accent2:#0f7357;--line:#dde6e8;--danger:#c0392b}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink)}
 header{background:linear-gradient(135deg,var(--brand),#12424c);color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:5}
 header h1{margin:0;font-size:24px}header p{margin:4px 0 0;color:#cfe0e3;font-size:13px}
@@ -73,8 +75,8 @@ footer{max-width:760px;margin:0 auto;padding:0 14px 110px}
 footer a{color:var(--brand)}
 .toast{position:fixed;bottom:92px;right:50%;transform:translateX(50%);background:var(--brand);color:#fff;padding:11px 20px;border-radius:99px;font-size:14px;z-index:9;opacity:0;pointer-events:none;transition:.3s;max-width:92vw;text-align:center}
 .toast.show{opacity:1}
-.stars button{border:0;background:none;font-size:26px;cursor:pointer;color:#ccc;padding:0 2px}
-.stars button.on{color:var(--accent)}
+.stars button{border:0;background:none;font-size:26px;cursor:pointer;color:#767676;padding:0 2px}
+.stars button.on{color:#9a6200}
 .langbtn{float:inline-end;background:#fff;color:var(--brand);border:0;border-radius:99px;padding:8px 16px;font:inherit;font-weight:800;cursor:pointer}
 .maplink{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:var(--accent2)}
 .coupon{border:1px dashed var(--accent);border-radius:12px;padding:12px;margin-bottom:10px;background:#fffaf0}
@@ -117,10 +119,13 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
 .toast{box-shadow:0 10px 30px rgba(0,0,0,.28);font-weight:700;padding:13px 24px}
 .coupon{border-radius:15px}.refcode{background:linear-gradient(160deg,#f2f7f8,#e7eff1)}
 @media(max-width:560px){.hero{padding:22px 18px}.hero h2{font-size:23px}.card{padding:17px}.logo{width:46px;height:46px;flex-basis:46px}header h1{font-size:22px}.btn{width:100%}.row .btn{width:auto}.hero .row .btn{width:100%}}
+input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
+@media(max-width:560px){header{padding:10px 12px}header .brandtext p:first-of-type{display:none}#dbStatus{font-size:11px}.badge{display:none}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
+<a class="hidden" href="#mainContent">تخطَّ إلى المحتوى</a>
 <header>
   <div class="brandrow">
     <img class="logo" src="icon.svg?v=10" alt="شعار مصنعك بلس" width="52" height="52">
@@ -133,15 +138,15 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
   </div>
 </header>
 
-<main>
+<main id="mainContent" tabindex="-1">
   <!-- ===== العميل ===== -->
   <section id="view-customer">
     <div class="card hero">
-      <h2>اطلب مرة وحدة… وقارن عروضاً أعمى من مزودين معتمدين</h2>
+      <h2>اطلب مرة وحدة… وقارن عروضاً عمياء من مزودين معتمدين</h2>
       <p class="muted">ما يحتاج تلفّ على الورش: اكتب طلبك بدقيقة، وتوصلك الأسعار ومدة التنفيذ والضمان، واختر الأنسب لك. بياناتك ما تظهر لأي مزود قبل ما تختار عرضه.</p>
       <div class="steps">
         <div class="step"><b>1</b>اكتب طلبك والمقاسات والحي</div>
-        <div class="step"><b>2</b>توصلك عروض أعمى وقارن بينها</div>
+        <div class="step"><b>2</b>توصلك عروض عمياء وقارن بينها</div>
         <div class="step"><b>3</b>اختر العرض وبعدها تظهر بيانات المزود</div>
       </div>
       <div class="row">
@@ -151,22 +156,23 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
       <div class="cats" aria-label="التخصصات"><span>حديد</span><span>ألومنيوم</span><span>خشب</span><span>زجاج</span><span>ستانلس ستيل</span></div>
       <div class="trust"><span>لين 6 مزودين لكل طلب</span><span>بياناتك مخفية لين تختار</span><span>مزودين معتمدين من الإدارة</span><span>دعم على واتساب</span></div>
     </div>
+    <div class="card hidden" id="customerAccountBar"><b>حسابك كعميل</b><p class="muted" id="customerAccountText"></p><button class="btn ghost" id="customerLogout" type="button">سجّل خروج العميل من هالجهاز</button></div>
     <div class="card" id="orderCard">
       <h2>اطلب خدمتك</h2>
       <p class="muted">اكتب طلبك وراح يوصّل لمزودين معتمدين بنفس التخصص، وكل واحد يقدّم عرضه بدون ما يشوف بياناتك أو عروض غيره. قارن بينهم واختر الأنسب لك.</p>
-      <label>نوع الطلب</label>
-      <div class="chips" id="reqType">
-        <button class="chip on" data-v="تصنيع">تصنيع</button>
-        <button class="chip" data-v="صيانة">صيانة</button>
-        <button class="chip" data-v="توريد">توريد</button>
+      <label id="reqTypeLabel">نوع الطلب</label>
+      <div class="chips" id="reqType" role="group" aria-labelledby="reqTypeLabel">
+        <button type="button" class="chip on" aria-pressed="true" data-v="تصنيع">تصنيع</button>
+        <button type="button" class="chip" aria-pressed="false" data-v="صيانة">صيانة</button>
+        <button type="button" class="chip" aria-pressed="false" data-v="توريد">توريد</button>
       </div>
-      <label>التخصص</label>
-      <div class="chips" id="reqCat">
-        <button class="chip on" data-v="حديد">حديد</button>
-        <button class="chip" data-v="ألومنيوم">ألومنيوم</button>
-        <button class="chip" data-v="خشب">خشب</button>
-        <button class="chip" data-v="زجاج">زجاج</button>
-        <button class="chip" data-v="ستانلس ستيل">ستانلس ستيل</button>
+      <label id="reqCatLabel">التخصص</label>
+      <div class="chips" id="reqCat" role="group" aria-labelledby="reqCatLabel">
+        <button type="button" class="chip on" aria-pressed="true" data-v="حديد">حديد</button>
+        <button type="button" class="chip" aria-pressed="false" data-v="ألومنيوم">ألومنيوم</button>
+        <button type="button" class="chip" aria-pressed="false" data-v="خشب">خشب</button>
+        <button type="button" class="chip" aria-pressed="false" data-v="زجاج">زجاج</button>
+        <button type="button" class="chip" aria-pressed="false" data-v="ستانلس ستيل">ستانلس ستيل</button>
       </div>
       <label for="reqDesc">وش طلبك؟ *</label>
       <textarea id="reqDesc" required aria-describedby="reqHelp" placeholder="مثال: باب حديد خارجي مع دهان حراري"></textarea>
@@ -183,8 +189,8 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
       <p class="muted" id="couponMsg"></p>
       <label for="reqPhoto">ارفق صورة (اختياري)</label>
       <input type="file" id="reqPhoto" accept="image/*">
-      <p class="muted" id="reqHelp">بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً. وكل ما كان الوصف والمقاسات أوضح، صارت العروض أدق.</p>
-      <button class="btn accent block" id="sendReq">ارسل الطلب واستقبل العروض</button>
+      <p class="muted" id="reqHelp">بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً. لا تكتب اسمك أو رقم جوالك أو روابط تواصل داخل وصف الطلب أو المقاسات. وكل ما كان الوصف والمقاسات أوضح، صارت العروض أدق.</p>
+      <button class="btn accent block" id="sendReq">أرسل الطلب واستقبل العروض</button>
     </div>
     <div class="card" id="couponsCard">
       <h2>كوبونات الإطلاق وإحالة المعارف</h2>
@@ -196,7 +202,7 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
       <div class="refcode" id="myRefCode">—</div>
       <p class="muted">شارك رابطك مع معارفك، وراح ينحفظ كود إحالتك مع أول طلب لهم.</p>
       <div class="row"><button class="btn ghost" id="copyRef" type="button">انسخ رابط الإحالة</button><a class="btn green" id="waRef" href="https://wa.me/?text=" target="_blank" rel="noopener">شارك على واتساب</a></div>
-      <label>عندك كود إحالة؟ اكتبه هنا</label><input id="refBy" placeholder="مثال: MP-ABC123" style="text-transform:uppercase">
+      <label for="refBy">عندك كود إحالة؟ اكتبه هنا</label><input id="refBy" autocomplete="off" placeholder="مثال: MP-ABC123" style="text-transform:uppercase">
     </div>
     <div class="card" id="customerNotifyCard">
       <h2>إشعاراتي</h2>
@@ -222,7 +228,8 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
 
   <!-- ===== المزود ===== -->
   <section id="view-provider" class="hidden">
-    <div class="card offer">
+    <div class="card hidden" id="providerAccountBar"><b>حسابك كمزود</b><p class="muted" id="providerAccountText"></p><button class="btn ghost" id="providerLogout" type="button">سجّل خروج المزود من هالجهاز</button></div>
+    <div class="card offer" id="providerJoinCard">
       <h2>انضم معنا كمزود خدمة</h2>
       <p class="muted">أول شهر مجاناً، وتدفع بس عمولة 5% من المبيعات. بعد الشهر الأول: باقة اشتراك 3 شهور بـ2,500 و3% من المبيعات. جرّب بالبداية وشف النتيجة بنفسك، وبعدها قرّر تكمل أو لا.</p>
       <label for="provName">اسم ورشتك / مصنعك *</label><input id="provName" autocomplete="organization" placeholder="اسم المنشأة">
@@ -243,10 +250,23 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
       <button class="btn block" id="joinProv">سجّل كمزود</button>
       <p class="muted">ما توصلك الطلبات إلا بعد اعتماد الإدارة لك. الطلب يوصلك بوصفه وحيّه بس، وسعرك ما يشوفه المنافسون، وفرصتك أوضح لأن كل طلب يروح لعدد محدود من المزودين.</p>
     </div>
+    <div class="card hidden" id="providerChosenCard">
+      <h2>طلبات اختارك العميل فيها</h2>
+      <p class="muted">هنا تظهر بيانات العميل بعد ما اختار عرضك بس، حتى تكملون الاتفاق والتنفيذ.</p>
+      <div id="providerChosenRequests"></div>
+    </div>
+    <div class="card" id="providerClaimCard">
+      <h2>عندك حساب مزود مستورد؟ فعّله</h2>
+      <p class="muted">إذا الإدارة أرسلت لك رمز تفعيل، اكتب جوالك وتخصصك والرمز حتى يصير الحساب لك وتوصلك الطلبات بعد الاعتماد.</p>
+      <div class="row"><div><label for="claimPhone">رقم الجوال</label><input id="claimPhone" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
+      <div><label for="claimCat">التخصص</label><select id="claimCat"><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select></div>
+      <div><label for="claimCode">رمز التفعيل</label><input id="claimCode" autocomplete="one-time-code" dir="ltr" placeholder="رمز من الإدارة"></div></div>
+      <p></p><button class="btn block" id="claimProvider" type="button">فعّل حسابي</button>
+    </div>
     <div class="card">
       <h2>طلبات تقدر تسعّرها الحين</h2>
       <p class="muted">حط سعرك ومدة التنفيذ والضمان. ما راح تشوف بيانات العميل ولا عروض المنافسين، والعميل ما يعرف اسمك إلا إذا اختار عرضك.</p>
-      <label>أنا مزود معتمد</label>
+      <label for="asProvider">أنا مزود معتمد</label>
       <select id="asProvider"></select>
       <div id="openRequests" style="margin-top:12px"></div>
     </div>
@@ -272,9 +292,9 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
       <h2>حساب الإدارة</h2>
       <p class="muted" id="adminAuthNote">سجّل دخولك باسم حساب الإدارة وكلمة السر. الجلسة تنتهي من نفسها بعد 12 ساعة.</p>
       <div id="adminLoginBox">
-        <label>اسم حساب الإدارة</label>
+        <label for="adminUsername">اسم حساب الإدارة</label>
         <input id="adminUsername" autocomplete="username" maxlength="80" placeholder="admin@example.com" dir="ltr">
-        <label>كلمة سر الإدارة</label>
+        <label for="adminPassword">كلمة سر الإدارة</label>
         <input id="adminPassword" type="password" autocomplete="current-password" placeholder="كلمة السر">
         <p></p>
         <button class="btn block" id="adminLoginBtn" type="button">ادخل الإدارة</button>
@@ -283,13 +303,13 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
       </div>
       <div id="adminSetupBox" class="hidden">
         <p class="muted">إنشاء أول حساب يتم مرة وحدة بس وبرمز إعداد الإدارة اللي يحطه صاحب الحساب بنفسه في Cloudflare. لا ترسل اسم الحساب أو كلمة السر أو رمز الإعداد بالمحادثة.</p>
-        <label>اسم حساب الإدارة الجديد</label>
+        <label for="setupAdminUsername">اسم حساب الإدارة الجديد</label>
         <input id="setupAdminUsername" autocomplete="username" maxlength="80" placeholder="admin@example.com" dir="ltr">
-        <label>كلمة سر جديدة (12 حرف على الأقل)</label>
+        <label for="setupAdminPassword">كلمة سر جديدة (12 حرف على الأقل)</label>
         <input id="setupAdminPassword" type="password" autocomplete="new-password" placeholder="كلمة سر قوية">
-        <label>تأكيد كلمة السر</label>
+        <label for="setupAdminPassword2">تأكيد كلمة السر</label>
         <input id="setupAdminPassword2" type="password" autocomplete="new-password" placeholder="أعد كلمة السر">
-        <label>رمز إعداد الإدارة من Cloudflare</label>
+        <label for="setupAdminToken">رمز إعداد الإدارة من Cloudflare</label>
         <input id="setupAdminToken" type="password" autocomplete="off" placeholder="رمز الإعداد">
         <p></p>
         <button class="btn accent block" id="adminSetupBtn" type="button">أنشئ حساب الإدارة وادخل</button>
@@ -297,19 +317,33 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
         <button class="btn ghost block" id="adminHideSetup" type="button">ارجع لتسجيل الدخول</button>
       </div>
       <div id="adminAccountBox" class="hidden">
-        <p class="muted">داخل الحين باسم: <b id="adminCurrentUsername" dir="ltr"></b></p>
+        <p class="muted">داخل الحين باسم: <b id="adminCurrentUsername" dir="ltr"></b> · <span id="adminCurrentRole"></span></p><p class="muted hidden" id="adminMustChangeNote">كلمة سرك مؤقتة. غيّرها الحين من هنا، وبعدها تظهر صلاحياتك.</p>
         <div class="row">
           <button class="btn ghost" id="adminLogoutBtn" type="button">سجّل خروجك من الإدارة</button>
         </div>
-        <label>كلمة السر الحالية</label>
+        <label for="adminCurrentPassword">كلمة السر الحالية</label>
         <input id="adminCurrentPassword" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية">
-        <label>كلمة سر جديدة (12 حرف على الأقل)</label>
+        <label for="adminNewPassword">كلمة سر جديدة (12 حرف على الأقل)</label>
         <input id="adminNewPassword" type="password" autocomplete="new-password" placeholder="كلمة سر جديدة">
-        <label>تأكيد كلمة السر الجديدة</label>
+        <label for="adminNewPassword2">تأكيد كلمة السر الجديدة</label>
         <input id="adminNewPassword2" type="password" autocomplete="new-password" placeholder="أعد كلمة السر الجديدة">
         <p></p>
         <button class="btn ghost block" id="adminChangePasswordBtn" type="button">غيّر كلمة سر الإدارة</button>
       </div>
+    </div>
+    <div class="card admin-protected admin-owner-only" id="adminAccountsCard">
+      <h2>حسابات الأدمن والصلاحيات</h2>
+      <p class="muted">أنت المالك الرئيسي. حسابك محمي: ما يقدر أي أدمن إضافي يحذفه أو يوقفه أو يخفض صلاحياته أو يغير كلمة سره، ولا يقدر يحذف التطبيق أو قاعدة البيانات أو البيانات الأساسية. الإضافي يدخل بحسابه وكلمة سره ويشوف صلاحياته بس.</p>
+      <label for="newAdminUsername">اسم إيميل الأدمن الجديد</label>
+      <input id="newAdminUsername" autocomplete="off" maxlength="80" placeholder="helper@example.com" dir="ltr">
+      <label for="newAdminPassword">كلمة سر مؤقتة (12 حرف على الأقل)</label>
+      <input id="newAdminPassword" type="password" autocomplete="new-password" placeholder="كلمة سر مؤقتة">
+      <label>صلاحياته</label>
+      <div id="newAdminPermissions" class="row"></div>
+      <p></p><button class="btn block" id="createAdminAccount" type="button">أضف الأدمن</button>
+      <div id="adminAccountsList" style="margin-top:12px"></div>
+      <h3>سجل تدقيق حسابات الإدارة</h3>
+      <div id="adminAccountsAudit"></div>
     </div>
     <div class="card admin-protected">
       <h2>لوحة الإدارة</h2>
@@ -326,23 +360,23 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
         <div class="stat"><b id="stUnpaid">0</b>غير مدفوع</div>
         <div class="stat"><b id="stTickets">0</b>تذكرة مفتوحة</div>
       </div>
-      <label for="paymentLinkInput">رابط دفع عام (اختياري، يظهر بفواتير المزودين)</label>
+      <div class="admin-owner-only"><label for="paymentLinkInput">رابط دفع عام (اختياري، يظهر بفواتير المزودين)</label>
       <div class="row"><input id="paymentLinkInput" dir="ltr" placeholder="https://…"><button class="btn ghost" id="savePaymentLink" type="button">احفظ رابط الدفع</button></div>
       <p class="muted">بدون رابط دفع، الفواتير تُحصّل يدوياً أو بتحويل وتُعلّم «مدفوعة» من هنا. لا توجد بوابة دفع مفترضة.</p>
-      <div class="row"><button class="btn ghost" id="exportJson" type="button">نزّل نسخة احتياطية JSON</button><button class="btn ghost" id="exportCsv" type="button">نزّل الطلبات والمزودين والفواتير CSV</button></div>
-      <label>أقصى عدد مزودين لكل طلب (تسعير أعمى)</label>
-      <select id="maxProviders"><option value="6">6 مزودين</option><option value="12">12 مزود</option></select>
-      <p class="muted">كل ما قلّ العدد، زادت فرصة كل مزود يفوز بالطلب.</p>
+      <div class="row"><button class="btn ghost" id="exportJson" type="button">نزّل نسخة احتياطية JSON</button><button class="btn ghost" id="exportCsv" type="button">نزّل الطلبات والمزودين والفواتير CSV</button></div></div>
+      <div data-admin-perm="settings"><label for="maxProviders">أقصى عدد مزودين لكل طلب (تسعير أعمى)</label>
+      <select id="maxProviders"><option value="6">6 مزودين</option><option value="12">12 مزوداً</option></select>
+      <p class="muted">كل ما قلّ العدد، زادت فرصة كل مزود يفوز بالطلب.</p></div>
     </div>
-    <div class="card admin-protected">
+    <div class="card admin-protected" data-admin-perm="providers">
       <h2>اعتماد المزودين</h2>
       <div id="adminProviders"></div>
     </div>
-    <div class="card admin-protected">
+    <div class="card admin-protected" data-admin-perm="requests">
       <h2>كل الطلبات</h2>
       <div id="adminRequests"></div>
     </div>
-    <div class="card admin-protected">
+    <div class="card admin-protected" data-admin-perm="invoices">
       <h2>الفواتير والعمولات والاشتراكات</h2>
       <label for="invProvider">المزود</label><select id="invProvider"></select>
       <div class="row">
@@ -357,17 +391,17 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
       <p></p><button class="btn block" id="createInvoice" type="button">أنشئ فاتورة</button>
       <div id="adminInvoices" style="margin-top:10px"></div>
     </div>
-    <div class="card admin-protected">
+    <div class="card admin-protected" data-admin-perm="support">
       <h2>تذاكر الدعم</h2>
       <div id="adminTickets"></div>
     </div>
-    <div class="card admin-protected">
+    <div class="card admin-protected admin-owner-only">
       <h2>إشعارات الإدارة وسجل الأحداث والأخطاء</h2>
       <div id="adminNotifications"></div>
       <h3>آخر الأحداث</h3><div id="adminEvents"></div>
       <h3>آخر الأخطاء</h3><div id="adminErrors"></div>
     </div>
-    <div class="card admin-protected">
+    <div class="card admin-protected admin-owner-only">
       <h2>البيانات التجريبية</h2>
       <p class="muted" id="adminDbNote">البيانات التجريبية واضحة وموسومة، وتقدر تحذفها بضغطة وحدة.</p>
       <div class="row">
@@ -414,11 +448,17 @@ function fresh(){return{requests:[],providers:[],quotes:[],settings:{maxProvider
 function save(){localStorage.setItem(KEY,JSON.stringify(db))}
 const API_BASE=String(window.MASNAEK_API_BASE||"").replace(/\/$/,"");
 const API_MODE=!!API_BASE;
+const LOCAL_TRIAL=!API_MODE&&(["localhost","127.0.0.1",""].includes(location.hostname)||location.protocol==="file:");
 let customerToken=localStorage.getItem("masnaek-customer-token")||"";
 let providerToken=localStorage.getItem("masnaek-provider-token")||"";
 let adminSession=sessionStorage.getItem("masnaek-admin-session")||"";
 let adminUsername=sessionStorage.getItem("masnaek-admin-username")||"";
 let adminSetupRequired=false;
+let adminAccount=null;
+try{adminAccount=JSON.parse(sessionStorage.getItem("masnaek-admin-account")||"null")}catch(e){adminAccount=null}
+const ADMIN_PERMISSION_LABELS={providers:"المزودون والاعتماد والتوثيق",requests:"الطلبات وإعادة الدعوة",invoices:"الفواتير والعمولات",support:"تذاكر الدعم",settings:"عدد المزودين لكل طلب"};
+function isAdminOwner(){return adminAccount&&adminAccount.role==="owner"}
+function hasAdminPerm(perm){return isAdminOwner()||!!(adminAccount&&Array.isArray(adminAccount.permissions)&&adminAccount.permissions.includes(perm))}
 async function api(path,options={}){
   const trigger=document.activeElement&&document.activeElement.tagName==="BUTTON"?document.activeElement:null;
   if(trigger&&!trigger.disabled){trigger.disabled=true;trigger.dataset.busy="1"}
@@ -445,7 +485,7 @@ async function apiInner(path,options={}){
 }
 let refreshSeq=0;
 async function refreshRemote(){
-  if(!API_MODE){document.getElementById("dbStatus").textContent="وضع تجربة على هالجهاز بس: قاعدة البيانات المشتركة ما ارتبطت للحين";return}
+  if(!API_MODE){document.getElementById("dbStatus").textContent=LOCAL_TRIAL?"وضع تجربة على هالجهاز بس — ما يصل شيء للمزودين":"تعذر تحميل إعدادات الاتصال، حدّث الصفحة وحاول مرة ثانية";render();return}
   const seq=++refreshSeq;
   const current=()=>seq===refreshSeq;
   let connected=false,lastError=null;
@@ -459,8 +499,10 @@ async function refreshRemote(){
     db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[]}));
     db.quotes=[];
     (data.customerRequests||[]).forEach(r=>(r.quotes||[]).forEach(q=>db.quotes.push({id:q.id,reqId:r.id,providerId:"hidden",price:q.price,days:q.duration,warranty:q.warranty,demo:q.demo,providerName:q.providerName,providerPhone:q.providerPhone,verified:q.verified,serviceAreas:q.serviceAreas,portfolioUrl:q.portfolioUrl})));
+    db.providerChosenRequests=(data.providerChosenRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,customerName:r.customerName,customerPhone:r.customerPhone,myQuote:r.myQuote}));
     db.openRequests=(data.providerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,myQuote:r.myQuote}));
     db.providers=data.provider?[{id:data.provider.id,name:data.provider.name,cat:data.provider.category,phone:data.provider.phone,district:data.provider.district,approved:!!data.provider.approved,demo:!!data.provider.is_demo,verificationStatus:data.provider.verification_status||"غير موثق",serviceAreas:data.provider.service_areas||""}]:[];
+    db.customerAccount=data.customer||null;db.providerAccount=data.provider||null;
     db.customerNotifications=data.customerNotifications||[];db.providerNotifications=data.providerNotifications||[];
     db.providerInvoices=data.providerInvoices||[];db.supportTickets=data.supportTickets||[];db.paymentLink=data.paymentLink||"";
     maybeBrowserNotify([...(db.customerNotifications||[]),...(db.providerNotifications||[])]);
@@ -478,8 +520,8 @@ async function refreshRemote(){
     const auth=await api("/api/admin/auth/status");
     if(!current())return;
     adminSetupRequired=!!auth.setupRequired;
-    if(auth.authenticated&&auth.username){adminUsername=auth.username;sessionStorage.setItem("masnaek-admin-username",adminUsername)}
-    else if(adminSession){adminSession="";adminUsername="";sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username")}
+    if(auth.authenticated&&auth.username){adminUsername=auth.username;adminAccount=auth.account||adminAccount;sessionStorage.setItem("masnaek-admin-username",adminUsername);if(adminAccount)sessionStorage.setItem("masnaek-admin-account",JSON.stringify(adminAccount))}
+    else if(adminSession){adminSession="";adminUsername="";adminAccount=null;sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username");sessionStorage.removeItem("masnaek-admin-account")}
     connected=true;
   }catch(e){if(!current())return;lastError=e}
   if(adminSession){
@@ -491,12 +533,16 @@ async function refreshRemote(){
       db.adminProviders=(admin.providers||[]).map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق"}));
       db.adminRequests=(admin.requests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount}));
       db.settings.maxProviders=admin.maxProviders;
+      if(admin.account){adminAccount=admin.account;sessionStorage.setItem("masnaek-admin-account",JSON.stringify(adminAccount))}
+      if(isAdminOwner()){
+        try{const accounts=await api("/api/admin/accounts");db.adminAccounts=accounts.accounts||[];db.adminAccountsAudit=accounts.audit||[]}catch(e){db.adminAccounts=[];db.adminAccountsAudit=[]}
+      }else{db.adminAccounts=[];db.adminAccountsAudit=[]}
       connected=true;lastError=null;
     }catch(e){
       if(!current())return;
       lastError=e;
       if(e.status===401){
-        adminSession="";adminUsername="";sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username");
+        adminSession="";adminUsername="";adminAccount=null;sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username");sessionStorage.removeItem("masnaek-admin-account");
         db.adminCounts=null;db.adminProviders=[];db.adminRequests=[];db.adminMetrics=null;db.adminInvoices=[];db.adminTickets=[];db.adminEvents=[];db.adminErrors=[];db.adminNotifications=[];
       }
       // خطأ مؤقت غير 401 لا يمسح قائمة مزودين محملة ولا يدّعي أنها فارغة.
@@ -508,15 +554,18 @@ async function refreshRemote(){
   else if(lastError)toast(lastError.message);
   render();
 }
+function validSaudiPhone(value){const d=String(value||"").replace(/\D/g,"");return /^05\d{8}$/.test(d)||/^5\d{8}$/.test(d)||/^9665\d{8}$/.test(d)}
+function safeHttpsUrl(value){try{const u=new URL(String(value||""));return u.protocol==="https:"?u.href:""}catch(e){return ""}}
+function money(value){return Number(value||0).toLocaleString("ar-SA-u-nu-latn")+" ر.س"}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3200)}
-function chips(id){const el=document.getElementById(id);el.addEventListener("click",e=>{if(!e.target.dataset.v)return;[...el.children].forEach(c=>c.classList.remove("on"));e.target.classList.add("on")});return()=>el.querySelector(".on").dataset.v}
+function chips(id){const el=document.getElementById(id);el.addEventListener("click",e=>{if(!e.target.dataset.v)return;[...el.children].forEach(c=>{c.classList.remove("on");c.setAttribute("aria-pressed","false")});e.target.classList.add("on");e.target.setAttribute("aria-pressed","true")});return()=>el.querySelector(".on").dataset.v}
 const getType=chips("reqType"),getCat=chips("reqCat");
 
 /* التنقل */
 function show(view){
   ["customer","provider","admin"].forEach(v=>document.getElementById("view-"+v).classList.toggle("hidden",v!==view));
-  document.querySelectorAll("nav button[data-view]").forEach(b=>b.classList.toggle("on",b.dataset.view===view));
+  document.querySelectorAll("nav button[data-view]").forEach(b=>{const on=b.dataset.view===view;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   window.scrollTo({top:0,behavior:"smooth"});render();
 }
 document.querySelectorAll("nav button[data-view]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view)));
@@ -528,15 +577,26 @@ document.getElementById("heroProvider").addEventListener("click",()=>show("provi
 let photoData="";
 document.getElementById("reqPhoto").addEventListener("change",e=>{
   const f=e.target.files[0];if(!f)return;
-  if(f.size>650000){toast("الصورة كبيرة، اختر صورة أصغر من 650KB");return}const r=new FileReader();r.onload=()=>{photoData=r.result};r.readAsDataURL(f);
+  if(!f.type.startsWith("image/")){toast("اختر ملف صورة");return}
+  const url=URL.createObjectURL(f),img=new Image();
+  img.onload=()=>{
+    const scale=Math.min(1,1280/Math.max(img.width,img.height));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+    canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+    photoData=canvas.toDataURL("image/jpeg",0.78);URL.revokeObjectURL(url);
+    toast("جهزنا الصورة وضغطناها للإرسال");
+  };
+  img.onerror=()=>{URL.revokeObjectURL(url);toast("ما قدرنا نقرأ الصورة، جرّب صورة ثانية")};
+  img.src=url;
 });
 document.getElementById("sendReq").addEventListener("click",async()=>{
-  if(!validateCoupon(true))return;
+  if(!validateCoupon(false)){document.getElementById("reqCoupon").value="";toast("الكوبون مو صالح، كمّلنا طلبك بدونه")}
   if(API_MODE){
     const desc=document.getElementById("reqDesc").value.trim();
     const name=document.getElementById("reqName").value.trim();
     const phone=document.getElementById("reqPhone").value.trim();
-    if(!desc){toast("اكتب وش طلبك أولاً");return}
+    if(!desc){toast("اكتب وش طلبك أولاً");return} if(!name){toast("اكتب اسمك");return} if(!validSaudiPhone(phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return} if(!getDistrict("req")){toast("اختر الحي");return}
     if(!customerToken){
       if(!name||!phone){toast("اكتب اسمك ورقم جوالك حتى نحفظ طلباتك");return}
       try{const c=await api("/api/customers",{method:"POST",body:JSON.stringify({name,phone})});customerToken=c.token;localStorage.setItem("masnaek-customer-token",customerToken)}catch(e){toast(e.message);return}
@@ -550,7 +610,9 @@ document.getElementById("sendReq").addEventListener("click",async()=>{
     return;
   }
   const desc=document.getElementById("reqDesc").value.trim();
-  if(!desc){toast("اكتب وش طلبك أولاً");return}
+  const name=document.getElementById("reqName").value.trim();
+  const phone=document.getElementById("reqPhone").value.trim();
+  if(!desc){toast("اكتب وش طلبك أولاً");return} if(!name){toast("اكتب اسمك");return} if(!validSaudiPhone(phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return}
   const req={id:"MP-"+(++db.seq),type:getType(),cat:getCat(),desc:desc+couponSuffix(),coupon:appliedCoupon(),referral:referredByCode(),
     size:document.getElementById("reqSize").value.trim(),
     district:getDistrict("req"),
@@ -561,7 +623,7 @@ document.getElementById("sendReq").addEventListener("click",async()=>{
   req.invited=db.providers.filter(p=>p.approved&&p.cat===req.cat).slice(0,db.settings.maxProviders).map(p=>p.id);
   db.requests.unshift(req);save();photoData="";
   document.getElementById("reqDesc").value="";document.getElementById("reqPhoto").value="";
-  toast("ارسلنا طلبك "+req.id+" إلى "+req.invited.length+" مزود معتمد");
+  toast("أرسلنا طلبك "+req.id+" إلى "+req.invited.length+" مزود معتمد");
   render();
 });
 
@@ -570,7 +632,7 @@ document.getElementById("joinProv").addEventListener("click",async()=>{
   if(API_MODE){
     const name=document.getElementById("provName").value.trim();
     const phone=document.getElementById("provPhone").value.trim();
-    if(!name||!phone){toast("اكتب اسم المنشأة ورقم جوالك للتواصل");return}
+    if(!name){toast("اكتب اسم المنشأة");return} if(!validSaudiPhone(phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return}
     try{
       const data=await api("/api/providers",{method:"POST",body:JSON.stringify({name,category:document.getElementById("provCat").value,phone,district:getDistrict("prov"),referralCode:referredByCode(),crNumber:document.getElementById("provCR").value.trim(),portfolioUrl:document.getElementById("provPortfolio").value.trim(),serviceAreas:document.getElementById("provAreas").value.trim()})});
       providerToken=data.token;localStorage.setItem("masnaek-provider-token",providerToken);
@@ -594,8 +656,10 @@ document.getElementById("joinProv").addEventListener("click",async()=>{
 window.submitQuote=async function(reqId){
   if(API_MODE){
     const price=parseFloat(document.getElementById("q-price-"+reqId).value);
+    const duration=document.getElementById("q-days-"+reqId).value.trim(),warranty=document.getElementById("q-war-"+reqId).value.trim();
     if(!price||price<=0){toast("حط سعر صحيح");return}
-    try{await api("/api/quotes",{method:"POST",body:JSON.stringify({requestId:reqId,price,duration:document.getElementById("q-days-"+reqId).value.trim(),warranty:document.getElementById("q-war-"+reqId).value.trim()})});toast("انحفظ عرضك الأعمى بقاعدة البيانات");await refreshRemote()}catch(e){toast(e.message)}
+    if(!duration||!warranty){toast("اكتب مدة التنفيذ والضمان مع عرضك");return}
+    try{await api("/api/quotes",{method:"POST",body:JSON.stringify({requestId:reqId,price,duration,warranty})});toast("انحفظ عرضك الأعمى بقاعدة البيانات");await refreshRemote()}catch(e){toast(e.message)}
     return;
   }
   const pid=document.getElementById("asProvider").value;
@@ -613,17 +677,20 @@ window.submitQuote=async function(reqId){
 
 /* اختيار عرض وتقييم */
 window.chooseQuote=async function(reqId,quoteId){
+  if(!confirm("تأكد اختيار هالعرض؟ بعد الاختيار تظهر بيانات المزود لك وبياناتك له، وما تقدر تغيّر الاختيار من التطبيق."))return;
   if(API_MODE){try{await api("/api/requests/"+encodeURIComponent(reqId)+"/choose",{method:"POST",body:JSON.stringify({quoteId})});toast("تم الاختيار، وظهرت بيانات المزود الحين");await refreshRemote()}catch(e){toast(e.message)}return}
   const req=db.requests.find(r=>r.id===reqId);if(!req)return;
   req.chosenQuoteId=quoteId;req.status="تم اختيار مزود";
   save();toast("تم الاختيار، وظهرت بيانات المزود الحين");render();
 };
 window.rate=async function(reqId,n){
-  if(API_MODE){try{await api("/api/requests/"+encodeURIComponent(reqId)+"/rating",{method:"POST",body:JSON.stringify({stars:n})});toast("شكراً على تقييمك");await refreshRemote()}catch(e){toast(e.message)}return}
+  if(!confirm("تأكد أن الشغل اكتمل؟ راح نسجل تقييمك "+n+" من 5 ونقفل الطلب كمكتمل."))return;
+  if(API_MODE){try{await api("/api/requests/"+encodeURIComponent(reqId)+"/rating",{method:"POST",body:JSON.stringify({stars:n,completed:true})});toast("شكراً على تقييمك");await refreshRemote()}catch(e){toast(e.message)}return}
   const req=db.requests.find(r=>r.id===reqId);if(!req)return;
   req.rating=n;req.status="مكتمل";save();toast("شكراً على تقييمك");render();
 };
 window.approveProvider=async function(id,ok){
+  if(!confirm(ok?"تعتمد هالمزود ويبدأ يستقبل الطلبات؟":"توقف هالمزود عن استقبال الطلبات؟"))return;
   if(API_MODE){try{await api("/api/admin/providers/"+encodeURIComponent(id)+"/approval",{method:"PATCH",body:JSON.stringify({approved:ok})});toast(ok?"تم اعتماد المزود":"تم إيقاف المزود");await refreshRemote()}catch(e){toast(e.message)}return}
   const p=db.providers.find(x=>x.id===id);if(!p)return;
   p.approved=ok;save();toast(ok?"تم اعتماد المزود":"تم إيقاف المزود");render();
@@ -631,6 +698,7 @@ window.approveProvider=async function(id,ok){
 
 /* بيانات تجريبية موسومة */
 document.getElementById("seedDemo").addEventListener("click",async()=>{
+  if(!confirm("تفعّل بيانات تجريبية موسومة؟"))return;
   if(API_MODE){try{await api("/api/admin/demo/seed",{method:"POST",body:"{}"});toast("فعّلنا البيانات التجريبية بقاعدة البيانات");await refreshRemote()}catch(e){toast(e.message)}return}
   if(db.providers.some(p=>p.demo)){toast("البيانات التجريبية مفعّلة من قبل");return}
   const cats=["حديد","ألومنيوم","خشب","زجاج","ستانلس ستيل","حديد"];
@@ -643,6 +711,7 @@ document.getElementById("seedDemo").addEventListener("click",async()=>{
   save();toast("فعّلنا البيانات التجريبية");render();
 });
 document.getElementById("clearDemo").addEventListener("click",async()=>{
+  if(!confirm("تحذف البيانات التجريبية بس؟ البيانات الحقيقية ما راح تنحذف."))return;
   if(API_MODE){try{await api("/api/admin/demo",{method:"DELETE"});toast("حذفنا البيانات التجريبية من قاعدة البيانات");await refreshRemote()}catch(e){toast(e.message)}return}
   db.providers=db.providers.filter(p=>!p.demo);
   db.requests=db.requests.filter(r=>!r.demo);
@@ -655,10 +724,10 @@ document.getElementById("clearAll").addEventListener("click",()=>{
   localStorage.removeItem("masnaek-customer-token");localStorage.removeItem("masnaek-provider-token");sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username");sessionStorage.removeItem("masnaek-admin-token");
   db=fresh();save();toast("انمسحت جلسة هالجهاز");refreshRemote();
 });
-function setAdminSession(token,username){
-  adminSession=token||"";adminUsername=username||"";
-  if(adminSession){sessionStorage.setItem("masnaek-admin-session",adminSession);sessionStorage.setItem("masnaek-admin-username",adminUsername)}
-  else{sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username")}
+function setAdminSession(token,username,account){
+  adminSession=token||"";adminUsername=username||"";adminAccount=account||null;
+  if(adminSession){sessionStorage.setItem("masnaek-admin-session",adminSession);sessionStorage.setItem("masnaek-admin-username",adminUsername);if(adminAccount)sessionStorage.setItem("masnaek-admin-account",JSON.stringify(adminAccount))}
+  else{sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username");sessionStorage.removeItem("masnaek-admin-account");db.adminAccounts=[];db.adminAccountsAudit=[]}
 }
 document.getElementById("adminShowSetup").addEventListener("click",()=>{
   document.getElementById("adminLoginBox").classList.add("hidden");
@@ -687,8 +756,8 @@ document.getElementById("adminLoginBtn").addEventListener("click",async()=>{
   try{
     const data=await api("/api/admin/login",{method:"POST",body:JSON.stringify({username,password})});
     document.getElementById("adminPassword").value="";
-    setAdminSession(data.sessionToken,data.username);
-    toast("دخلت الإدارة");await refreshRemote();
+    setAdminSession(data.sessionToken,data.username,data.account);
+    toast(data.mustChangePassword?"دخلت بكلمة سر مؤقتة، غيّرها الحين":"دخلت الإدارة");await refreshRemote();
   }catch(e){toast(e.message)}
 });
 document.getElementById("adminSetupBtn").addEventListener("click",async()=>{
@@ -703,7 +772,7 @@ document.getElementById("adminSetupBtn").addEventListener("click",async()=>{
   try{
     const data=await api("/api/admin/setup",{method:"POST",headers:{"x-admin-token":setupToken},body:JSON.stringify({username,password})});
     document.getElementById("setupAdminPassword").value="";document.getElementById("setupAdminPassword2").value="";document.getElementById("setupAdminToken").value="";
-    setAdminSession(data.sessionToken,data.username);
+    setAdminSession(data.sessionToken,data.username,data.account);
     toast("أنشأنا حساب الإدارة ودخلت");await refreshRemote();
   }catch(e){toast(e.message)}
 });
@@ -720,7 +789,7 @@ document.getElementById("adminChangePasswordBtn").addEventListener("click",async
   try{
     await api("/api/admin/change-password",{method:"POST",body:JSON.stringify({currentPassword,newPassword})});
     document.getElementById("adminCurrentPassword").value="";document.getElementById("adminNewPassword").value="";document.getElementById("adminNewPassword2").value="";
-    toast("غيّرنا كلمة سر الإدارة");
+    toast("غيّرنا كلمة سر الإدارة");await refreshRemote();
   }catch(e){toast(e.message)}
 });
 document.getElementById("maxProviders").addEventListener("change",async e=>{
@@ -736,7 +805,7 @@ function reqCard(r,forCustomer){
     '<span class="tag '+(r.status==="مكتمل"?"done":"wait")+'">'+esc(r.status)+'</span>'+
     (r.demo?' <span class="tag demo">تجريبي</span>':"")+'</div>'+
     '<p class="muted">'+esc(r.desc)+(r.size?" · المقاسات: "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+(r.district?'<a class="maplink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.district+" الرياض")+'">شف الحي على الخريطة</a>':"")+
-    (r.photo?'<img alt="صورة الطلب" src="'+r.photo+'">':"");
+    (r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"");
   if(forCustomer){
     if(!quotes.length)h+='<p class="muted">بانتظار عروض المزودين…</p>';
     quotes.forEach((q,i)=>{
@@ -747,10 +816,10 @@ function reqCard(r,forCustomer){
         (q.verified?'<div><span class="tag done">مزود موثق</span>'+(q.serviceAreas?' <span class="muted">'+esc(q.serviceAreas)+'</span>':"")+'</div>':"")+
         (chosen&&(p||q.providerName)?'<div><b>'+esc(q.providerName||p.name)+'</b> · <a href="tel:'+esc(q.providerPhone||p.phone)+'">'+esc(q.providerPhone||p.phone)+'</a>'+
           ' · <a target="_blank" rel="noopener" href="https://wa.me/'+esc(String(q.providerPhone||p.phone).replace(/\D/g,"").replace(/^0/,"966"))+'?text='+encodeURIComponent("السلام عليكم، اخترت عرضكم في مصنعك بلس لطلب "+(r.code||r.id))+'">واتساب المزود</a>'+
-          (q.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(q.portfolioUrl)+'">صور أعماله</a>':"")+'</div>'
+          (q.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(safeHttpsUrl(q.portfolioUrl))+'">صور أعماله</a>':"")+'</div>'
                   :'<div class="muted">عرض أعمى رقم '+(i+1)+' — اسم المزود مخفي</div>')+'</div>'+
         (r.chosenQuoteId?(chosen?'<span class="tag done">تم الاختيار</span>':"")
-                        :'<button class="btn small accent" onclick="chooseQuote(\''+r.id+'\',\''+q.id+'\')">اختر هالعرض</button>')+'</div>';
+                        :'<button type="button" class="btn small accent" onclick="chooseQuote(\''+r.id+'\',\''+q.id+'\')">اختر هالعرض</button>')+'</div>';
     });
     if(r.chosenQuoteId){
       h+='<div class="stars">'+[1,2,3,4,5].map(n=>'<button class="'+(r.rating>=n?"on":"")+'" onclick="rate(\''+r.id+'\','+n+')" aria-label="تقييم '+n+'">★</button>').join("")+
@@ -772,10 +841,11 @@ function render(){
   document.getElementById("openRequests").innerHTML=
     open.length?open.map(r=>'<div class="item"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+(r.demo?' <span class="tag demo">تجريبي</span>':"")+'</h3>'+
       '<p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+
-      '<div class="row"><input id="q-price-'+r.id+'" type="number" min="1" placeholder="السعر">'+
-      '<input id="q-days-'+r.id+'" placeholder="مدة التنفيذ">'+
-      '<input id="q-war-'+r.id+'" placeholder="الضمان"></div><p></p>'+
-      ((r.myQuote?'<p class="muted">قدّمت عرض بسعر '+r.myQuote.price.toLocaleString("ar-SA")+'</p>':'<button class="btn small block" onclick="submitQuote(\''+r.id+'\')">قدّم عرضك الأعمى</button>'))+'</div>').join("")
+      (r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"")+
+      '<div class="row"><div><label for="q-price-'+r.id+'">السعر (ر.س) *</label><input id="q-price-'+r.id+'" type="number" min="1" inputmode="decimal" placeholder="السعر"></div>'+
+      '<div><label for="q-days-'+r.id+'">مدة التنفيذ *</label><input id="q-days-'+r.id+'" placeholder="مثال: 7 أيام"></div>'+
+      '<div><label for="q-war-'+r.id+'">الضمان *</label><input id="q-war-'+r.id+'" placeholder="مثال: سنة"></div></div><p class="muted">لا تكتب اسمك أو رقم جوالك أو روابط تواصل في مدة التنفيذ أو الضمان؛ بياناتك تظهر بعد اختيار عرضك بس.</p>'+
+      ((r.myQuote?'<p class="muted">قدّمت عرض بسعر '+r.myQuote.price.toLocaleString("ar-SA")+'</p>':'<button type="button" class="btn small block" onclick="submitQuote(\''+r.id+'\')">قدّم عرضك الأعمى</button>'))+'</div>').join("")
                :'<p class="muted">ما فيه طلبات مفتوحة الحين. بعد اعتمادك راح تظهر هنا الطلبات اللي تناسب تخصصك.</p>';
   document.getElementById("providerList").innerHTML=
     db.providers.length?db.providers.map(p=>'<div class="item"><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span> '+
@@ -790,9 +860,10 @@ function render(){
       (p.approved?'<span class="tag done">معتمد</span>':'<span class="tag wait">بانتظار الاعتماد</span>')+
       (p.demo?' <span class="tag demo">تجريبي</span>':"")+' <span class="tag '+(p.verificationStatus==="موثق"?"done":"wait")+'">'+esc(p.verificationStatus||"غير موثق")+'</span>'+
       '<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+(p.serviceAreas?" · "+esc(p.serviceAreas):"")+'</div>'+
-      '<div class="muted">'+(p.crNumber?"السجل: "+esc(p.crNumber):"بدون سجل تجاري")+(p.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(p.portfolioUrl)+'">صور الأعمال</a>':"")+'</div></div>'+
+      '<div class="muted">'+(p.crNumber?"السجل: "+esc(p.crNumber):"بدون سجل تجاري")+(p.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(safeHttpsUrl(p.portfolioUrl))+'">صور الأعمال</a>':"")+'</div></div>'+
       '<div><button class="btn small '+(p.approved?"ghost":"green")+'" onclick="approveProvider(\''+p.id+'\','+(!p.approved)+')">'+(p.approved?"إيقاف":"اعتماد")+'</button> '+
-      '<button class="btn small ghost" onclick="verifyProvider(\''+p.id+'\',\''+(p.verificationStatus==="موثق"?"مرفوض":"موثق")+'\')">'+(p.verificationStatus==="موثق"?"إلغاء التوثيق":"توثيق")+'</button></div></div>').join("")
+      '<button type="button" class="btn small ghost" onclick="verifyProvider(\''+p.id+'\',\''+(p.verificationStatus==="موثق"?"مرفوض":"موثق")+'\')">'+(p.verificationStatus==="موثق"?"إلغاء التوثيق":"توثيق")+'</button> '+
+      '<button type="button" class="btn small ghost" onclick="issueProviderActivation(\''+p.id+'\')">رمز تفعيل الحساب</button></div></div>').join("")
                        :'<p class="muted">'+(API_MODE&&!adminSession?'سجّل دخولك للإدارة حتى تشوف المزودين وتعتمدهم.':'ما فيه مزودين للحين.')+'</p>';
   const adminRequests=API_MODE?(db.adminRequests||[]):db.requests;
   document.getElementById("adminRequests").innerHTML=
@@ -822,11 +893,44 @@ function render(){
   document.getElementById("adminEvents").innerHTML=(db.adminEvents||[]).length?(db.adminEvents||[]).map(e=>'<div class="item"><b>'+esc(e.event_type)+'</b> <span class="muted">'+esc(e.details||"")+' · '+esc(e.created_at||"")+'</span></div>').join(""):'<p class="muted">ما فيه أحداث مسجلة للحين.</p>';
   document.getElementById("adminErrors").innerHTML=(db.adminErrors||[]).length?(db.adminErrors||[]).map(e=>'<div class="item"><b>'+esc(e.method||"")+' '+esc(e.path||"")+'</b> <span class="muted">'+esc(e.message||"")+' · '+esc(e.created_at||"")+'</span></div>').join(""):'<p class="muted">ما فيه أخطاء مسجلة. زين.</p>';
   const adminLoggedIn=!API_MODE||!!adminSession;
-  document.querySelectorAll(".admin-protected").forEach(el=>el.classList.toggle("hidden",!adminLoggedIn));
+  document.querySelectorAll(".admin-protected").forEach(el=>{
+    let show=adminLoggedIn;
+    if(API_MODE&&adminSession&&adminAccount&&adminAccount.mustChangePassword)show=false;
+    if(show&&el.classList.contains("admin-owner-only")&&API_MODE&&!isAdminOwner())show=false;
+    if(show&&el.dataset.adminPerm&&API_MODE&&!hasAdminPerm(el.dataset.adminPerm))show=false;
+    el.classList.toggle("hidden",!show);
+  });
+  document.querySelectorAll("[data-admin-perm]").forEach(el=>{
+    if(el.classList.contains("admin-protected"))return;
+    el.classList.toggle("hidden",API_MODE&&!!adminSession&&!hasAdminPerm(el.dataset.adminPerm));
+  });
+  document.querySelectorAll(".admin-owner-only").forEach(el=>{
+    if(el.classList.contains("admin-protected"))return;
+    el.classList.toggle("hidden",API_MODE&&!!adminSession&&!isAdminOwner());
+  });
+  renderAdminAccounts();
+  const custBar=document.getElementById("customerAccountBar");
+  if(custBar){const showCust=API_MODE&&!!customerToken;custBar.classList.toggle("hidden",!showCust);
+    if(showCust)document.getElementById("customerAccountText").textContent=db.customerAccount?("داخل باسم "+db.customerAccount.name+" · "+db.customerAccount.phone):"داخل بحساب عميل على هالجهاز";}
+  const provBar=document.getElementById("providerAccountBar");
+  if(provBar){const showProv=API_MODE&&!!providerToken;provBar.classList.toggle("hidden",!showProv);
+    document.getElementById("providerJoinCard").classList.toggle("hidden",showProv);
+    if(showProv)document.getElementById("providerAccountText").textContent=db.providerAccount?(db.providerAccount.name+" · "+(db.providerAccount.approved?"معتمد وتوصلك الطلبات":"بانتظار اعتماد الإدارة")):"داخل بحساب مزود على هالجهاز";}
+  const chosenCard=document.getElementById("providerChosenCard");
+  if(chosenCard){const chosen=db.providerChosenRequests||[];chosenCard.classList.toggle("hidden",!chosen.length);
+    document.getElementById("providerChosenRequests").innerHTML=chosen.map(r=>'<div class="item"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3><p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+(r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"")+'<div><b>'+esc(r.customerName||"")+'</b> · <a href="tel:'+esc(r.customerPhone||"")+'">'+esc(r.customerPhone||"")+'</a> · <a target="_blank" rel="noopener" href="https://wa.me/'+esc(String(r.customerPhone||"").replace(/\D/g,"").replace(/^0/,"966"))+'">واتساب العميل</a></div><div class="muted">عرضك المختار: '+(r.myQuote?money(r.myQuote.price):"")+'</div></div>').join("");}
+  document.getElementById("providerClaimCard").classList.toggle("hidden",API_MODE&&!!providerToken);
+  const asProv=document.getElementById("asProvider");
+  if(asProv){asProv.classList.toggle("hidden",API_MODE);const lbl=document.querySelector('label[for="asProvider"]');if(lbl)lbl.classList.toggle("hidden",API_MODE)}
+  document.getElementById("adminShowSetup").classList.toggle("hidden",API_MODE&&!adminSetupRequired);
+  const statPerm={stReq:"requests",stQuotes:"requests",stChosen:"requests",stConversion:"requests",stRating:"requests",stProv:"providers",stVerified:"providers",stPaid:"invoices",stCommission:"invoices",stUnpaid:"invoices",stTickets:"support"};
+  Object.entries(statPerm).forEach(([id,perm])=>{const el=document.getElementById(id);if(el&&el.parentElement)el.parentElement.classList.toggle("hidden",API_MODE&&!!adminSession&&!hasAdminPerm(perm))});
   document.getElementById("adminLoginBox").classList.toggle("hidden",!!adminSession);
   document.getElementById("adminAccountBox").classList.toggle("hidden",!adminSession);
   if(adminSession)document.getElementById("adminSetupBox").classList.add("hidden");
   document.getElementById("adminCurrentUsername").textContent=adminUsername||"";
+  document.getElementById("adminCurrentRole").textContent=adminAccount?(isAdminOwner()?"المالك الرئيسي المحمي":"أدمن إضافي بصلاحيات محددة"):"";
+  document.getElementById("adminMustChangeNote").classList.toggle("hidden",!(adminAccount&&adminAccount.mustChangePassword));
   document.getElementById("adminAuthNote").textContent=!API_MODE
     ?"وضع تجربة على هالجهاز بس. حساب الإدارة الحقيقي يشتغل مع قاعدة البيانات المشتركة."
     :(adminSession?"أنت داخل الإدارة الحين. الجلسة تنتهي من نفسها بعد 12 ساعة."
@@ -834,6 +938,85 @@ function render(){
         :"سجّل دخولك باسم حساب الإدارة وكلمة السر. الجلسة تنتهي من نفسها بعد 12 ساعة."));
   applyTranslations();
 }
+
+document.getElementById("claimProvider").addEventListener("click",async()=>{
+  const phone=document.getElementById("claimPhone").value.trim();
+  if(!validSaudiPhone(phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return}
+  try{
+    const data=await api("/api/providers/claim",{method:"POST",body:JSON.stringify({phone,category:document.getElementById("claimCat").value,code:document.getElementById("claimCode").value.trim()})});
+    providerToken=data.token;localStorage.setItem("masnaek-provider-token",providerToken);
+    document.getElementById("claimCode").value="";toast("فعّلنا حسابك كمزود");await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+document.getElementById("customerLogout").addEventListener("click",async()=>{
+  if(!confirm("تسجّل خروج العميل من هالجهاز؟ طلباتك تبقى محفوظة، لكن ما تقدر توصل لها من هالجهاز بدون حسابك."))return;
+  customerToken="";localStorage.removeItem("masnaek-customer-token");db.customerAccount=null;toast("سجّلت خروج العميل");await refreshRemote();
+});
+document.getElementById("providerLogout").addEventListener("click",async()=>{
+  if(!confirm("تسجّل خروج المزود من هالجهاز؟ حسابك واعتمادك يبقون محفوظين."))return;
+  providerToken="";localStorage.removeItem("masnaek-provider-token");db.providerAccount=null;toast("سجّلت خروج المزود");await refreshRemote();
+});
+/* ===== حسابات الأدمن: المالك فقط ===== */
+function permissionCheckboxes(prefix,selected){
+  return Object.keys(ADMIN_PERMISSION_LABELS).map(perm=>
+    '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-perm-group="'+prefix+'" value="'+perm+'"'+(selected.includes(perm)?" checked":"")+'> '+esc(ADMIN_PERMISSION_LABELS[perm])+'</label>').join("");
+}
+function selectedPermissions(prefix){
+  return [...document.querySelectorAll('[data-perm-group="'+prefix+'"]:checked')].map(el=>el.value);
+}
+function renderAdminAccounts(){
+  const box=document.getElementById("newAdminPermissions");
+  if(box&&!box.dataset.ready){box.innerHTML=permissionCheckboxes("new-admin",[]);box.dataset.ready="1"}
+  const list=document.getElementById("adminAccountsList");if(!list)return;
+  const accounts=db.adminAccounts||[];
+  list.innerHTML=accounts.length?accounts.map(a=>{
+    if(a.role==="owner")return '<div class="item"><b dir="ltr">'+esc(a.username)+'</b> <span class="tag done">المالك الرئيسي المحمي</span><div class="muted">كل الصلاحيات · ما ينحذف ولا يوقف ولا تنخفض صلاحياته من أي حساب ثانٍ.</div></div>';
+    return '<div class="item"><b dir="ltr">'+esc(a.username)+'</b> <span class="tag '+(a.active?"done":"wait")+'">'+(a.active?"نشط":"موقوف")+'</span>'+
+      (a.mustChangePassword?' <span class="tag wait">بانتظار تغيير كلمة السر المؤقتة</span>':"")+
+      '<div class="muted">آخر دخول: '+esc(a.lastLoginAt||"ما دخل للحين")+'</div>'+
+      '<div class="row">'+permissionCheckboxes("admin-"+a.id,a.permissions||[])+'</div><p></p>'+
+      '<div class="row"><button type="button" class="btn small" onclick="saveAdminAccount(\''+a.id+'\')">احفظ الصلاحيات</button>'+
+      '<button type="button" class="btn small ghost" onclick="toggleAdminAccount(\''+a.id+'\','+(!a.active)+')">'+(a.active?"أوقف الحساب":"فعّل الحساب")+'</button>'+
+      '<button type="button" class="btn small ghost" onclick="resetAdminAccountPassword(\''+a.id+'\')">كلمة سر مؤقتة جديدة</button>'+
+      '<button type="button" class="btn small danger" onclick="deleteAdminAccount(\''+a.id+'\')">احذف هالأدمن الإضافي</button></div></div>';
+  }).join(""):'<p class="muted">ما فيه حسابات أدمن إضافية للحين.</p>';
+  const audit=document.getElementById("adminAccountsAudit");
+  if(audit)audit.innerHTML=(db.adminAccountsAudit||[]).length?(db.adminAccountsAudit||[]).map(a=>
+    '<div class="item"><b>'+esc(a.action)+'</b><div class="muted">'+esc(a.details||"")+' · بواسطة '+esc(a.actor_username||"النظام")+' · '+esc(a.created_at||"")+'</div></div>').join("")
+    :'<p class="muted">ما فيه إجراءات حسابات مسجلة للحين.</p>';
+}
+document.getElementById("createAdminAccount").addEventListener("click",async()=>{
+  const username=normalizeAdminUsername(document.getElementById("newAdminUsername").value);
+  const password=document.getElementById("newAdminPassword").value;
+  if(!isValidAdminUsername(username)){toast("اكتب اسم إيميل صحيح للأدمن الجديد");return}
+  if(password.length<12){toast("كلمة السر المؤقتة لازم تكون 12 حرف على الأقل");return}
+  try{
+    await api("/api/admin/accounts",{method:"POST",body:JSON.stringify({username,password,permissions:selectedPermissions("new-admin")})});
+    document.getElementById("newAdminUsername").value="";document.getElementById("newAdminPassword").value="";
+    toast("أضفنا الأدمن، ويغيّر كلمة سره المؤقتة أول ما يدخل");await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+window.saveAdminAccount=async function(id){
+  try{await api("/api/admin/accounts/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({permissions:selectedPermissions("admin-"+id)})});
+    toast("انحفظت صلاحيات الأدمن");await refreshRemote()}catch(e){toast(e.message)}
+};
+window.toggleAdminAccount=async function(id,active){
+  if(!active&&!confirm("توقف هالأدمن الإضافي؟ راح تنتهي جلساته وما يقدر يدخل لين تفعّله."))return;
+  try{await api("/api/admin/accounts/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({active})});
+    toast(active?"فعّلنا حساب الأدمن":"أوقفنا حساب الأدمن وانتهت جلساته");await refreshRemote()}catch(e){toast(e.message)}
+};
+window.resetAdminAccountPassword=async function(id){
+  const password=prompt("اكتب كلمة سر مؤقتة جديدة للأدمن الإضافي (12 حرف على الأقل). ما راح تظهر بالسجل.");
+  if(!password)return;
+  if(password.length<12){toast("كلمة السر المؤقتة لازم تكون 12 حرف على الأقل");return}
+  try{await api("/api/admin/accounts/"+encodeURIComponent(id)+"/reset-password",{method:"POST",body:JSON.stringify({password})});
+    toast("تعيّنت كلمة سر مؤقتة جديدة وانتهت جلسات الأدمن");await refreshRemote()}catch(e){toast(e.message)}
+};
+window.deleteAdminAccount=async function(id){
+  if(!confirm("تحذف هالأدمن الإضافي بس؟ حساب المالك والتطبيق والبيانات ما راح ينحذفون."))return;
+  try{await api("/api/admin/accounts/"+encodeURIComponent(id),{method:"DELETE"});
+    toast("حذفنا الأدمن الإضافي بس");await refreshRemote()}catch(e){toast(e.message)}
+};
 
 /* ===== إشعارات وفواتير ودعم وتصدير ===== */
 function waShare(text){return "https://wa.me/?text="+encodeURIComponent(text)}
@@ -870,11 +1053,11 @@ function invoiceCard(v,admin){
   const kind={commission:"عمولة",subscription:"اشتراك",manual:"فاتورة يدوية"}[v.kind]||v.kind;
   return '<div class="item quote"><div><b>'+esc(v.invoiceNo)+'</b> <span class="tag">'+esc(kind)+'</span> '+
     '<span class="tag '+(v.status==="مدفوعة"?"done":"wait")+'">'+esc(v.status)+'</span>'+
-    '<div class="price">'+Number(v.amount||0).toLocaleString("ar-SA")+(v.currency?" "+esc(v.currency):"")+'</div>'+
+    '<div class="price">'+Number(v.amount||0).toLocaleString("ar-SA-u-nu-latn")+(v.currency?" "+esc(v.currency):" ر.س")+'</div>'+
     '<div class="muted">'+(admin&&v.providerName?esc(v.providerName)+" · ":"")+(v.dueAt?"الاستحقاق: "+esc(v.dueAt)+" · ":"")+esc(v.notes||"")+'</div>'+
-    (v.paymentUrl&&v.status!=="مدفوعة"?'<a class="btn small green" target="_blank" rel="noopener" href="'+esc(v.paymentUrl)+'">ادفع من رابط الدفع</a>':"")+
+    (v.paymentUrl&&v.status!=="مدفوعة"?'<a class="btn small green" target="_blank" rel="noopener" href="'+esc(safeHttpsUrl(v.paymentUrl))+'">ادفع من رابط الدفع</a>':"")+
     (!admin&&v.status!=="مدفوعة"&&!v.paymentUrl?'<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/966507732879?text='+encodeURIComponent("السلام عليكم، بخصوص فاتورة مصنعك بلس "+v.invoiceNo)+'">تواصل للدفع واتساب</a>':"")+
-    '</div>'+(admin?'<button class="btn small ghost" onclick="setInvoiceStatus(\''+v.id+'\',\''+(v.status==="مدفوعة"?"غير مدفوعة":"مدفوعة")+'\')">'+(v.status==="مدفوعة"?"رجّعها غير مدفوعة":"علّمها مدفوعة")+'</button>':"")+'</div>';
+    '</div>'+(admin?'<button type="button" class="btn small ghost" onclick="setInvoiceStatus(\''+v.id+'\',\''+(v.status==="مدفوعة"?"غير مدفوعة":"مدفوعة")+'\')">'+(v.status==="مدفوعة"?"رجّعها غير مدفوعة":"علّمها مدفوعة")+'</button>':"")+'</div>';
 }
 function ticketCard(t,admin){
   return '<div class="item"><div class="row" style="align-items:center"><b>'+esc(t.subject)+'</b><span class="tag '+(t.status==="مغلقة"||t.status==="تم الرد"?"done":"wait")+'">'+esc(t.status)+'</span></div>'+
@@ -882,10 +1065,17 @@ function ticketCard(t,admin){
     (admin?'<p class="muted">'+esc(t.name||"")+' · '+esc(t.phone||"")+' · '+esc(t.requesterType||"")+'</p>':"")+
     (t.adminReply?'<p><b>رد الإدارة:</b> '+esc(t.adminReply)+'</p>':"")+
     (admin?'<textarea id="ticket-reply-'+t.id+'" placeholder="اكتب ردك هنا">'+esc(t.adminReply||"")+'</textarea><p></p>'+
-      '<div class="row"><button class="btn small" onclick="replyTicket(\''+t.id+'\',\'تم الرد\')">ارسل الرد</button>'+
-      '<button class="btn small ghost" onclick="replyTicket(\''+t.id+'\',\'مغلقة\')">أغلق التذكرة</button>'+
+      '<div class="row"><button type="button" class="btn small" onclick="replyTicket(\''+t.id+'\',\'تم الرد\')">ارسل الرد</button>'+
+      '<button type="button" class="btn small ghost" onclick="replyTicket(\''+t.id+'\',\'مغلقة\')">أغلق التذكرة</button>'+
       (t.phone?'<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/'+esc(String(t.phone).replace(/\D/g,"").replace(/^0/,"966"))+'?text='+encodeURIComponent("السلام عليكم، بخصوص تذكرة الدعم في مصنعك بلس: "+t.subject)+'">واتساب</a>':"")+'</div>':"")+'</div>';
 }
+window.issueProviderActivation=async function(id){
+  if(!confirm("تصدر رمز تفعيل جديد لهالمزود؟ الرمز القديم يبطل، والجديد صالح 7 أيام."))return;
+  try{const data=await api("/api/admin/providers/"+encodeURIComponent(id)+"/activation-code",{method:"POST",body:"{}"});
+    prompt("انسخ رمز التفعيل وارسله للمزود على جواله المسجل. ما راح يظهر مرة ثانية:",data.code);
+    toast("أصدرنا رمز تفعيل صالح 7 أيام");
+  }catch(e){toast(e.message)}
+};
 window.verifyProvider=async function(id,status){
   if(API_MODE){try{await api("/api/admin/providers/"+encodeURIComponent(id)+"/verification",{method:"PATCH",body:JSON.stringify({status})});toast("صارت حالة التوثيق: "+status);await refreshRemote()}catch(e){toast(e.message)}return}
   const p=db.providers.find(x=>x.id===id);if(p){p.verificationStatus=status;save();render()}
@@ -929,6 +1119,7 @@ function downloadFile(name,content,type){
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 document.getElementById("exportJson").addEventListener("click",async()=>{
+  if(!confirm("النسخة الاحتياطية فيها بيانات عملاء ومزودين حساسة. نزّلها واحفظها بمكان آمن؟"))return;
   try{const data=await api("/api/admin/export");downloadFile("masnaek-plus-backup.json",JSON.stringify(data.backup,null,2),"application/json");toast("نزّلنا النسخة الاحتياطية")}catch(e){toast(e.message)}
 });
 function toCsv(rows){
@@ -938,6 +1129,7 @@ function toCsv(rows){
   return keys.join(",")+"\n"+rows.map(r=>keys.map(k=>cell(r[k])).join(",")).join("\n");
 }
 document.getElementById("exportCsv").addEventListener("click",async()=>{
+  if(!confirm("ملف CSV فيه بيانات حساسة. نزّله واحفظه بمكان آمن؟"))return;
   try{
     const data=await api("/api/admin/export");const t=data.backup.tables;
     downloadFile("masnaek-plus-export.csv","\ufeffطلبات\n"+toCsv(t.requests||[])+"\n\nمزودون\n"+toCsv(t.providers||[])+"\n\nفواتير\n"+toCsv(t.invoices||[]),"text/csv;charset=utf-8");
@@ -949,7 +1141,7 @@ document.getElementById("exportCsv").addEventListener("click",async()=>{
 const DISTRICTS=[["النرجس","Al Narjis"],["الياسمين","Al Yasmin"],["حطين","Hittin"],["الملقا","Al Malqa"],["العقيق","Al Aqiq"],["العارض","Al Arid"],["القيروان","Al Qairawan"],["النخيل","Al Nakheel"],["المحمدية","Al Mohammadiyah"],["الصحافة","Al Sahafa"],["الغدير","Al Ghadeer"],["الوادي","Al Wadi"],["التعاون","Al Taawun"],["الازدهار","Al Izdihar"],["المغرزات","Al Mughrizat"],["الروضة","Al Rawdah"],["النهضة","Al Nahdah"],["النسيم","Al Naseem"],["الشفا","Al Shifa"],["بدر","Badr"],["العزيزية","Al Aziziyah"],["الدار البيضاء","Al Dar Al Baida"],["المنصورة","Al Mansourah"],["السويدي","Al Suwaidi"],["البديعة","Al Badiah"],["العريجاء","Al Uraija"],["لبن","Laban"],["طويق","Tuwaiq"],["الملز","Al Malaz"],["السليمانية","Al Sulaymaniyah"],["العليا","Al Olaya"],["الورود","Al Wurud"],["المربع","Al Murabba"],["البطحاء","Al Batha"],["الفيحاء","Al Fayha"],["الجزيرة","Al Jazirah"],["الخليج","Al Khaleej"],["اليرموك","Al Yarmuk"],["قرطبة","Qurtubah"],["غرناطة","Granada"],["الشهداء","Al Shuhada"],["الريان","Al Rayyan"],["السلام","Al Salam"],["السلي","Al Sulay"],["الصناعية الثانية","Second Industrial City"],["حي آخر","Other district"]];
 function fillDistricts(prefix){
   const sel=document.getElementById(prefix+"DistrictSel");
-  sel.innerHTML=DISTRICTS.map(d=>'<option value="'+(d[0]==="حي آخر"?"__other":"حي "+d[0]+"، الرياض")+'">حي '+d[0]+" · "+d[1]+"</option>").join("");
+  sel.innerHTML='<option value="">اختر الحي</option>'+DISTRICTS.map(d=>'<option value="'+(d[0]==="حي آخر"?"__other":"حي "+d[0]+"، الرياض")+'">حي '+d[0]+" · "+d[1]+"</option>").join("");
   sel.addEventListener("change",()=>updateDistrict(prefix));updateDistrict(prefix);
 }
 function updateDistrict(prefix){
@@ -1007,6 +1199,8 @@ if(urlRef&&urlRef.toUpperCase()!==myRef)localStorage.setItem("masnaek-referred-b
 const savedRef=localStorage.getItem("masnaek-referred-by");if(savedRef)document.getElementById("refBy").value=savedRef;
 document.getElementById("refBy").addEventListener("change",e=>localStorage.setItem("masnaek-referred-by",e.target.value.trim().toUpperCase()));
 
+setInterval(()=>{if(API_MODE&&document.visibilityState==="visible")refreshRemote()},30000);
+document.addEventListener("visibilitychange",()=>{if(API_MODE&&document.visibilityState==="visible")refreshRemote()});
 /* ===== عربي / English ===== */
 let lang=localStorage.getItem("masnaek-lang")||"ar";
 const EN={
@@ -1026,7 +1220,7 @@ const EN={
 "وش طلبك؟":"Request description","المقاسات":"Dimensions","الحي":"District","اسمك":"Your name","رقم جوالك":"Mobile number",
 "عندك كوبون؟ (اختياري)":"Coupon (optional)","تأكد من الكوبون":"Check coupon","ارفق صورة (اختياري)":"Photo (optional)",
 "بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً.":"Your details are hidden from providers until you choose a quote.",
-"ارسل الطلب واستقبل العروض":"Send request and receive quotes",
+"أرسل الطلب واستقبل العروض":"Send request and receive quotes",
 "كوبونات الإطلاق وإحالة المعارف":"Launch coupons & friend referral",
 "هذي كوبونات مزايا وأولوية بس، مو خصم نقدي. تنطبق مرة وحدة لكل رقم جوال بفترة الإطلاق وحسب توفر المزودين.":"Benefit and priority coupons only — not a cash discount. One use per mobile number during launch, subject to provider availability.",
 "أولوية بمراجعة أول طلب لك ومتابعة وصول العروض.":"Priority review of your first request and quote follow-up.",
@@ -1077,12 +1271,12 @@ const EN={
 "ما فيه مزودين للحين.":"No providers yet.","سجّل دخولك للإدارة حتى تشوف كل الطلبات.":"Sign in to admin to view all requests.",
 "ما فيه طلبات للحين.":"No requests yet.",
 "الطلبات والعروض محفوظة بقاعدة بيانات مشتركة وتوصل بين الأجهزة. البيانات التجريبية موسومة وتقدر الإدارة تحذفها.":"Requests and quotes are stored in a shared database across devices. Demo data is marked and can be deleted by admin.",
-"اطلب مرة وحدة… وقارن عروضاً أعمى من مزودين معتمدين":"Request once… compare blind quotes from approved providers",
+"اطلب مرة وحدة… وقارن عروضاً عمياء من مزودين معتمدين":"Request once… compare blind quotes from approved providers",
 "ما يحتاج تلفّ على الورش: اكتب طلبك بدقيقة، وتوصلك الأسعار ومدة التنفيذ والضمان، واختر الأنسب لك. بياناتك ما تظهر لأي مزود قبل ما تختار عرضه.":"Skip visiting workshops: describe your request in a minute, receive price, duration and warranty, and choose the best. Your details stay hidden until you choose.",
-"اكتب طلبك والمقاسات والحي":"Describe the request, dimensions and district","توصلك عروض أعمى وقارن بينها":"Receive and compare blind quotes","اختر العرض وبعدها تظهر بيانات المزود":"Choose a quote to reveal the provider",
+"اكتب طلبك والمقاسات والحي":"Describe the request, dimensions and district","توصلك عروض عمياء وقارن بينها":"Receive and compare blind quotes","اختر العرض وبعدها تظهر بيانات المزود":"Choose a quote to reveal the provider",
 "ابدأ طلبك الحين":"Start your request","أنا مزود خدمة":"I am a provider","لين 6 مزودين لكل طلب":"Up to 6 providers per request","بياناتك مخفية لين تختار":"Privacy before choosing","مزودين معتمدين من الإدارة":"Admin-approved providers","دعم على واتساب":"WhatsApp support",
 "وش طلبك؟ *":"Request description *","اسمك *":"Your name *","رقم جوالك *":"Mobile number *","اسم ورشتك / مصنعك *":"Workshop / factory name *","رقم جوالك للتواصل *":"Contact number *",
-"بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً. وكل ما كان الوصف والمقاسات أوضح، صارت العروض أدق.":"Your details are hidden from providers until you choose a quote. Clearer descriptions and dimensions mean more accurate quotes.",
+"بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً. لا تكتب اسمك أو رقم جوالك أو روابط تواصل داخل وصف الطلب أو المقاسات. وكل ما كان الوصف والمقاسات أوضح، صارت العروض أدق.":"Your details are hidden from providers until you choose a quote. Clearer descriptions and dimensions mean more accurate quotes.",
 "ما توصلك الطلبات إلا بعد اعتماد الإدارة لك. الطلب يوصلك بوصفه وحيّه بس، وسعرك ما يشوفه المنافسون، وفرصتك أوضح لأن كل طلب يروح لعدد محدود من المزودين.":"Providers are approved by admin before receiving requests. You see only the request description and district, competitors cannot see your price, and each request goes to a limited number of providers.",
 "ما عندك طلبات للحين. ابدأ بطلب واحد واضح وراح تظهر عروضه هنا.":"No requests yet. Start with one clear request and its quotes will appear here.",
 "ما فيه طلبات مفتوحة الحين. بعد اعتمادك راح تظهر هنا الطلبات اللي تناسب تخصصك.":"No open requests right now. After approval, requests matching your trade will appear here.",

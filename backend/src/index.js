@@ -12,6 +12,9 @@ function json(data, status = 200, origin = DEFAULT_ORIGIN) {
       "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      "permissions-policy": "camera=(), microphone=(), geolocation=()",
+      "cross-origin-resource-policy": "same-site",
     },
   });
 }
@@ -19,6 +22,18 @@ function allowedOrigin(request, env) {
   const origin = request.headers.get("origin") || "";
   const allowed = new Set([env.ALLOWED_ORIGIN || DEFAULT_ORIGIN, "http://localhost:8787", "http://127.0.0.1:8787"]);
   return allowed.has(origin) ? origin : (env.ALLOWED_ORIGIN || DEFAULT_ORIGIN);
+}
+function assertAllowedOrigin(request, env) {
+  const origin = request.headers.get("origin") || "";
+  if (!origin || request.method === "GET" || request.method === "OPTIONS") return;
+  const allowed = new Set([env.ALLOWED_ORIGIN || DEFAULT_ORIGIN, "http://localhost:8787", "http://127.0.0.1:8787"]);
+  if (!allowed.has(origin)) throw new HttpError(403, "هالطلب جاي من موقع غير مصرح له");
+}
+function maskContactLeaks(value, max = 500) {
+  return clean(value, max)
+    .replace(/(?:\+?966|00966|0)?5\d(?:[\s-]?\d){7}/g, "[رقم مخفي]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[بريد مخفي]")
+    .replace(/https?:\/\/\S+|www\.\S+|wa\.me\/\S+/gi, "[رابط مخفي]");
 }
 function clean(value, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -33,6 +48,24 @@ async function bodyJson(request) {
   const text = await request.text();
   if (text.length > 1_200_000) throw new HttpError(413, "حجم الطلب كبير، صغّر الصورة وحاول مرة ثانية");
   try { return text ? JSON.parse(text) : {}; } catch { throw new HttpError(400, "صيغة البيانات مو صالحة"); }
+}
+async function assertRateLimit(env, request, action, limit, windowMinutes) {
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
+      id TEXT PRIMARY KEY, action TEXT NOT NULL, ip_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')))`) .run();
+    const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown";
+    const ipHash = await sha256(ip);
+    const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM rate_limits
+      WHERE action=? AND ip_hash=? AND created_at >= datetime('now', ?)`)
+      .bind(action, ipHash, `-${windowMinutes} minutes`).first();
+    if (Number(row?.n || 0) >= limit) throw new HttpError(429, "طلبات كثيرة بوقت قصير، انتظر شوي وحاول مرة ثانية");
+    await env.DB.prepare("INSERT INTO rate_limits(id,action,ip_hash) VALUES (?,?,?)")
+      .bind(crypto.randomUUID(), action, ipHash).run();
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    /* حد المعدل حماية إضافية ولا يكسر الخدمة إذا تعذر إنشاء جدوله */
+  }
 }
 function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -55,15 +88,20 @@ async function customerAuth(request, env) {
 }
 async function providerAuth(request, env) {
   const token = request.headers.get("x-provider-token") || "";
-  if (!token) throw new HttpError(401, "لازم تسجّل كمزود أولاً");
+  if (!token || token.startsWith("masnaek-import-token-v1|")) {
+    throw new HttpError(401, "جلسة المزود مو صالحة، سجّل أو تواصل مع الدعم لتفعيل حسابك المستورد");
+  }
   let row;
   try {
-    row = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status
+    row = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status,account_activated,created_at
       FROM providers WHERE token_hash=?`).bind(await sha256(token)).first();
   } catch {
     row = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo FROM providers WHERE token_hash=?").bind(await sha256(token)).first();
   }
   if (!row) throw new HttpError(401, "جلسة المزود مو صالحة");
+  if (row.account_activated === 0) {
+    try { await env.DB.prepare("UPDATE providers SET account_activated=1 WHERE id=?").bind(row.id).run(); row.account_activated = 1; } catch {}
+  }
   return row;
 }
 // Cloudflare Workers Web Crypto يرفض PBKDF2 بأكثر من 100000 تكرار ويرمي
@@ -71,6 +109,88 @@ async function providerAuth(request, env) {
 const ADMIN_PASSWORD_ITERATIONS = 100000;
 const ADMIN_PASSWORD_MAX_ITERATIONS = 100000;
 const ADMIN_SESSION_HOURS = 12;
+const ADMIN_PERMISSIONS = new Set(["providers", "requests", "invoices", "support", "settings"]);
+const ADMIN_PERMISSION_LABELS = {
+  providers: "المزودون والاعتماد والتوثيق",
+  requests: "الطلبات وإعادة الدعوة",
+  invoices: "الفواتير والعمولات",
+  support: "تذاكر الدعم",
+  settings: "إعداد عدد المزودين لكل طلب",
+};
+function parseAdminPermissions(value) {
+  try {
+    const parsed = typeof value === "string" ? JSON.parse(value || "[]") : value;
+    if (!Array.isArray(parsed)) return [];
+    if (parsed.includes("*")) return ["*"];
+    return [...new Set(parsed.filter((item) => ADMIN_PERMISSIONS.has(item)))];
+  } catch { return []; }
+}
+function validateAdminPermissions(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new HttpError(400, "صلاحيات الأدمن لازم تكون قائمة واضحة");
+  const invalid = value.filter((item) => !ADMIN_PERMISSIONS.has(item));
+  if (invalid.length) throw new HttpError(400, "فيه صلاحية غير معروفة، اختر من الصلاحيات المعروضة بس");
+  return [...new Set(value)];
+}
+function isOwner(account) { return account?.role === "owner"; }
+function hasAdminPermission(account, permission) {
+  return isOwner(account) || parseAdminPermissions(account?.permissions).includes(permission);
+}
+function requireOwner(account) {
+  if (!isOwner(account)) throw new HttpError(403, "هالإجراء للمالك الرئيسي بس، وما يقدر أي أدمن إضافي ينفذه");
+}
+function requireAdminPermission(account, permission) {
+  if (!hasAdminPermission(account, permission)) {
+    throw new HttpError(403, `ما عندك صلاحية ${ADMIN_PERMISSION_LABELS[permission] || permission}`);
+  }
+}
+function publicAdminAccount(account) {
+  if (!account) return null;
+  return {
+    id: account.id, username: account.username, role: account.role || "admin",
+    permissions: isOwner(account) ? ["*"] : parseAdminPermissions(account.permissions),
+    active: !!account.active, mustChangePassword: !!account.must_change_password,
+    lastLoginAt: account.last_login_at || null, createdAt: account.created_at || null,
+    createdBy: account.created_by || null,
+  };
+}
+let adminSchemaReady = null;
+async function ensureAdminSchema(env) {
+  if (adminSchemaReady) return adminSchemaReady;
+  adminSchemaReady = (async () => {
+    const accountCols = await env.DB.prepare("PRAGMA table_info(admin_accounts)").all();
+    const names = new Set((accountCols.results || []).map((row) => row.name));
+    if (!names.size) throw new HttpError(503, "جداول حساب الإدارة مو جاهزة بقاعدة البيانات");
+    const additions = [
+      ["role", "ALTER TABLE admin_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('owner','admin'))"],
+      ["permissions", "ALTER TABLE admin_accounts ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]'"],
+      ["must_change_password", "ALTER TABLE admin_accounts ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1))"],
+      ["created_by", "ALTER TABLE admin_accounts ADD COLUMN created_by TEXT"],
+    ];
+    for (const [name, sql] of additions) if (!names.has(name)) await env.DB.prepare(sql).run();
+    try {
+      const actionCols = await env.DB.prepare("PRAGMA table_info(admin_actions)").all();
+      const actionNames = new Set((actionCols.results || []).map((row) => row.name));
+      if (actionNames.size && !actionNames.has("actor_id")) await env.DB.prepare("ALTER TABLE admin_actions ADD COLUMN actor_id TEXT").run();
+      if (actionNames.size && !actionNames.has("actor_username")) await env.DB.prepare("ALTER TABLE admin_actions ADD COLUMN actor_username TEXT").run();
+    } catch { /* سجل التدقيق القديم ما يوقف الدخول */ }
+    await env.DB.prepare(`UPDATE admin_accounts SET role='owner',permissions='["*"]',must_change_password=0
+      WHERE id=(SELECT id FROM admin_accounts ORDER BY created_at ASC,id ASC LIMIT 1)
+        AND NOT EXISTS (SELECT 1 FROM admin_accounts WHERE role='owner')`).run();
+    const triggers = [
+      `CREATE TRIGGER IF NOT EXISTS trg_admin_owner_no_delete BEFORE DELETE ON admin_accounts
+       WHEN OLD.role='owner' BEGIN SELECT RAISE(ABORT,'owner account cannot be deleted'); END`,
+      `CREATE TRIGGER IF NOT EXISTS trg_admin_owner_no_demote_or_disable BEFORE UPDATE OF role,active ON admin_accounts
+       WHEN OLD.role='owner' AND (NEW.role<>'owner' OR NEW.active<>1)
+       BEGIN SELECT RAISE(ABORT,'owner account cannot be demoted or disabled'); END`,
+      `CREATE TRIGGER IF NOT EXISTS trg_admin_last_owner_no_delete BEFORE DELETE ON admin_accounts
+       WHEN OLD.role='owner' AND (SELECT COUNT(*) FROM admin_accounts WHERE role='owner' AND active=1)<=1
+       BEGIN SELECT RAISE(ABORT,'last owner cannot be deleted'); END`,
+    ];
+    for (const sql of triggers) await env.DB.prepare(sql).run();
+  })().catch((error) => { adminSchemaReady = null; throw error; });
+  return adminSchemaReady;
+}
 function bytesToHex(bytes) {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -155,8 +275,10 @@ async function createAdminSession(env, adminId) {
 async function adminSessionAuth(request, env) {
   const token = request.headers.get("x-admin-session") || "";
   if (!token) return null;
+  await ensureAdminSchema(env);
   const row = await env.DB.prepare(`
-    SELECT s.id AS session_id,s.expires_at,a.id,a.username,a.username_norm,a.active
+    SELECT s.id AS session_id,s.expires_at,a.id,a.username,a.username_norm,a.active,
+           a.role,a.permissions,a.must_change_password,a.last_login_at,a.created_at,a.created_by
     FROM admin_sessions s JOIN admin_accounts a ON a.id=s.admin_id
     WHERE s.token_hash=? AND s.revoked_at IS NULL AND a.active=1`)
     .bind(await sha256(token)).first();
@@ -164,11 +286,15 @@ async function adminSessionAuth(request, env) {
   await env.DB.prepare("UPDATE admin_sessions SET last_seen_at=datetime('now') WHERE id=?").bind(row.session_id).run();
   return row;
 }
-async function adminAuth(request, env) {
-  if (recoveryTokenValid(request, env)) return { recovery: true, username: "recovery" };
+async function adminAuth(request, env, { allowMustChangePassword = false } = {}) {
+  // رمز الإعداد/الاسترداد ما يعطي جلسة إدارة يومية ولا صلاحيات حذف؛
+  // استخدامه محصور بإنشاء المالك أول مرة واسترداد كلمة سر المالك واستيراد المزودين.
   let session = null;
   try { session = await adminSessionAuth(request, env); } catch { session = null; }
   if (!session) throw new HttpError(401, "لازم تسجّل دخولك للإدارة باسم الحساب وكلمة السر");
+  if (session.must_change_password && !allowMustChangePassword) {
+    throw new HttpError(403, "غيّر كلمة السر المؤقتة أولاً، وبعدها تقدر تستخدم صلاحياتك");
+  }
   return session;
 }
 async function recordAdminLoginAttempt(env, request, usernameNorm, success) {
@@ -194,20 +320,44 @@ async function maxProviders(env) {
 }
 async function inviteProviders(env, requestRow) {
   const limit = await maxProviders(env);
-  const providers = await env.DB.prepare(
-    "SELECT id FROM providers WHERE approved=1 AND category=? ORDER BY created_at ASC LIMIT ?"
-  ).bind(requestRow.category, limit).all();
+  const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM request_invitations WHERE request_id=?")
+    .bind(requestRow.id).first();
+  const remaining = Math.max(0, limit - Number(existing?.n || 0));
+  if (!remaining) return [];
+  let providers;
+  try {
+    providers = await env.DB.prepare(
+      `SELECT p.id FROM providers p WHERE p.approved=1 AND p.category=? AND p.is_demo=?
+        AND COALESCE(p.account_activated,1)=1
+        AND p.id NOT IN (SELECT provider_id FROM request_invitations WHERE request_id=?)
+       ORDER BY (SELECT COUNT(*) FROM request_invitations i WHERE i.provider_id=p.id) ASC, p.created_at ASC LIMIT ?`
+    ).bind(requestRow.category, requestRow.is_demo ? 1 : 0, requestRow.id, remaining).all();
+  } catch {
+    providers = await env.DB.prepare(
+      `SELECT id FROM providers WHERE approved=1 AND category=? AND is_demo=?
+        AND id NOT IN (SELECT provider_id FROM request_invitations WHERE request_id=?)
+       ORDER BY created_at ASC LIMIT ?`
+    ).bind(requestRow.category, requestRow.is_demo ? 1 : 0, requestRow.id, remaining).all();
+  }
   const statements = (providers.results || []).map((p) =>
     env.DB.prepare("INSERT OR IGNORE INTO request_invitations(request_id,provider_id) VALUES (?,?)").bind(requestRow.id, p.id)
   );
   if (statements.length) await env.DB.batch(statements);
   return (providers.results || []).map((p) => p.id);
 }
-async function logAdmin(env, action, entityType = "", entityId = "", details = "") {
+async function logAdmin(env, action, entityType = "", entityId = "", details = "", actor = null) {
   try {
-    await env.DB.prepare("INSERT INTO admin_actions(id,action,entity_type,entity_id,details) VALUES (?,?,?,?,?)")
-      .bind(crypto.randomUUID(), action, entityType, entityId, clean(details, 500)).run();
-  } catch { /* سجل التدقيق ما يكسر إنشاء الحساب أو الدخول بعد نجاح العملية الأساسية */ }
+    await ensureAdminSchema(env);
+    await env.DB.prepare(`INSERT INTO admin_actions(id,action,entity_type,entity_id,details,actor_id,actor_username)
+      VALUES (?,?,?,?,?,?,?)`)
+      .bind(crypto.randomUUID(), action, entityType, entityId, clean(details, 500),
+        actor?.id || null, actor?.username || null).run();
+  } catch {
+    try {
+      await env.DB.prepare("INSERT INTO admin_actions(id,action,entity_type,entity_id,details) VALUES (?,?,?,?,?)")
+        .bind(crypto.randomUUID(), action, entityType, entityId, clean(details, 500)).run();
+    } catch { /* سجل التدقيق ما يكسر العملية الأساسية */ }
+  }
 }
 async function notify(env, recipientType, recipientId, eventType, title, body = "", requestId = null) {
   try {
@@ -350,10 +500,10 @@ async function importProvidersFromSheet(env) {
       const serviceAreas = [location, subcategory].filter(Boolean).join(" — ");
       const idHash = await sha256(`masnaek-import-v1|${category}|${phone}`);
       const id = `${idHash.slice(0, 8)}-${idHash.slice(8, 12)}-5${idHash.slice(13, 16)}-a${idHash.slice(17, 20)}-${idHash.slice(20, 32)}`;
-      const tokenHash = await sha256(`masnaek-import-token-v1|${category}|${phone}`);
+      const tokenHash = await sha256(randomToken()); // رمز غير قابل للتخمين؛ الحساب المستورد يحتاج تفعيل/مطالبة لاحقاً
       statements.push(env.DB.prepare(`INSERT OR IGNORE INTO providers
-        (id,name,category,phone,district,token_hash,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status)
-        SELECT ?,?,?,?,?,?,0,0,'','',?,'بانتظار التوثيق'
+        (id,name,category,phone,district,token_hash,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status,account_activated)
+        SELECT ?,?,?,?,?,?,0,0,'','',?,'بانتظار التوثيق',0
         WHERE NOT EXISTS (SELECT 1 FROM providers WHERE phone=? AND category=?)`)
         .bind(id, clean(name, 300), category, phone, location, tokenHash, serviceAreas, phone, category));
       statementCategories.push(category);
@@ -392,10 +542,11 @@ async function customerRequests(env, customerId) {
              CASE WHEN r.chosen_quote_id=q.id THEN p.name ELSE NULL END AS provider_name,
              CASE WHEN r.chosen_quote_id=q.id THEN p.phone ELSE NULL END AS provider_phone,
              CASE WHEN r.chosen_quote_id=q.id THEN p.district ELSE NULL END AS provider_district,
-             p.verification_status AS verification_status, p.service_areas AS service_areas,
+             p.verification_status AS verification_status,
+             CASE WHEN r.chosen_quote_id=q.id THEN p.service_areas ELSE NULL END AS service_areas,
              CASE WHEN r.chosen_quote_id=q.id THEN p.portfolio_url ELSE NULL END AS portfolio_url
       FROM quotes q JOIN requests r ON r.id=q.request_id JOIN providers p ON p.id=q.provider_id
-      WHERE q.request_id=? ORDER BY q.created_at ASC`).bind(r.id).all();
+      WHERE q.request_id=? AND (p.approved=1 OR r.chosen_quote_id=q.id) ORDER BY q.price ASC`).bind(r.id).all();
     const rating = await env.DB.prepare("SELECT stars FROM ratings WHERE request_id=?").bind(r.id).first();
     out.push({ ...publicRequest(r), rating: rating?.stars || 0, quotes: (quotes.results || []).map((q) => ({
       id: q.id, price: q.price, duration: q.duration, warranty: q.warranty, demo: !!q.is_demo,
@@ -421,6 +572,19 @@ async function providerRequests(env, provider) {
   } : null }));
 }
 
+async function providerChosenRequests(env, provider) {
+  const rows = await env.DB.prepare(`
+    SELECT r.id,r.code,r.request_type,r.category,r.description,r.dimensions,r.district,r.photo_data_url,r.status,r.is_demo,r.created_at,
+           c.name AS customer_name,c.phone AS customer_phone,
+           q.id AS my_quote_id,q.price AS my_price,q.duration AS my_duration,q.warranty AS my_warranty
+    FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id AND q.provider_id=?
+    JOIN customers c ON c.id=r.customer_id
+    ORDER BY r.created_at DESC LIMIT 100`).bind(provider.id).all();
+  return (rows.results || []).map((r) => ({ ...publicRequest(r),
+    customerName: r.customer_name, customerPhone: r.customer_phone,
+    myQuote: { id: r.my_quote_id, price: r.my_price, duration: r.my_duration, warranty: r.my_warranty } }));
+}
+
 export default {
   async fetch(request, env) {
     const origin = allowedOrigin(request, env);
@@ -428,14 +592,15 @@ export default {
     const path = url.pathname.replace(/\/$/, "") || "/";
     if (request.method === "OPTIONS") return json({ ok: true }, 200, origin);
     try {
+      assertAllowedOrigin(request, env);
       if (!env.DB) throw new HttpError(503, "قاعدة البيانات ما ارتبطت للحين");
       if (request.method === "GET" && path === "/health") {
         const row = await env.DB.prepare("SELECT value FROM settings WHERE key='max_providers'").first();
         return json({ ok: true, service: "masnaek-plus-api", database: "connected", maxProviders: Number(row?.value || 6) }, 200, origin);
       }
       if (request.method === "GET" && path === "/api/bootstrap") {
-        const result = { ok: true, maxProviders: await maxProviders(env), paymentLink: await settingValue(env, "payment_link", ""),
-          customer: null, provider: null, customerRequests: [], providerRequests: [],
+        const result = { ok: true, maxProviders: await maxProviders(env), paymentLink: "",
+          customer: null, provider: null, customerRequests: [], providerRequests: [], providerChosenRequests: [],
           customerNotifications: [], providerNotifications: [], providerInvoices: [], supportTickets: [],
           invalidCustomerSession: false, invalidProviderSession: false };
         if (bearer(request)) {
@@ -455,9 +620,11 @@ export default {
           try {
             result.provider = await providerAuth(request, env);
             result.providerRequests = await providerRequests(env, result.provider);
+            result.providerChosenRequests = await providerChosenRequests(env, result.provider);
+            result.paymentLink = await settingValue(env, "payment_link", "");
             result.providerNotifications = await listNotifications(env, "provider", result.provider.id);
             result.providerInvoices = await providerInvoices(env, result.provider.id);
-            if (!result.supportTickets.length) result.supportTickets = await myTickets(env, "provider", result.provider.id);
+            result.supportTickets = [...result.supportTickets, ...(await myTickets(env, "provider", result.provider.id))];
           } catch (e) {
             if (!(e instanceof HttpError) || e.status !== 401) throw e;
             result.invalidProviderSession = true;
@@ -466,33 +633,65 @@ export default {
         return json(result, 200, origin);
       }
       if (request.method === "POST" && path === "/api/customers") {
+        await assertRateLimit(env, request, "customer_register", 20, 60);
         const body = await bodyJson(request); requireFields(body, ["name", "phone"]);
+        const phone = normalizeSaudiPhone(body.phone);
+        if (!phone) throw new HttpError(400, "اكتب رقم جوال سعودي صحيح يبدأ بـ05");
         const id = crypto.randomUUID(), token = randomToken();
         await env.DB.prepare("INSERT INTO customers(id,name,phone,token_hash) VALUES (?,?,?,?)")
-          .bind(id, clean(body.name, 120), clean(body.phone, 40), await sha256(token)).run();
-        return json({ ok: true, customer: { id, name: clean(body.name, 120), phone: clean(body.phone, 40) }, token }, 201, origin);
+          .bind(id, clean(body.name, 120), phone, await sha256(token)).run();
+        return json({ ok: true, customer: { id, name: clean(body.name, 120), phone }, token }, 201, origin);
       }
       if (request.method === "POST" && path === "/api/providers") {
+        await assertRateLimit(env, request, "provider_register", 10, 60);
         const body = await bodyJson(request); requireFields(body, ["name", "category", "phone"]);
         if (!CATEGORIES.has(body.category)) throw new HttpError(400, "التخصص مو صالح");
+        const phone = normalizeSaudiPhone(body.phone);
+        if (!phone) throw new HttpError(400, "اكتب رقم جوال سعودي صحيح يبدأ بـ05");
+        const duplicate = await env.DB.prepare("SELECT id,approved FROM providers WHERE phone=? AND category=?")
+          .bind(phone, body.category).first();
+        if (duplicate) throw new HttpError(409, "هالرقم مسجل من قبل بنفس التخصص، تواصل مع الدعم لتفعيل حسابك بدل إنشاء حساب مكرر");
         const id = crypto.randomUUID(), token = randomToken();
-        const crNumber = clean(body.crNumber, 40), portfolioUrl = clean(body.portfolioUrl, 500), serviceAreas = clean(body.serviceAreas, 300);
-        if (portfolioUrl && !/^https?:\/\//i.test(portfolioUrl)) throw new HttpError(400, "رابط صور الأعمال لازم يبدأ بـ http أو https");
+        const crNumber = clean(body.crNumber, 40), portfolioUrl = clean(body.portfolioUrl, 500), serviceAreas = maskContactLeaks(body.serviceAreas, 300);
+        if (portfolioUrl && !/^https:\/\//i.test(portfolioUrl)) throw new HttpError(400, "رابط صور الأعمال لازم يبدأ بـ https");
         const verificationStatus = (crNumber || portfolioUrl) ? "بانتظار التوثيق" : "غير موثق";
         try {
           await env.DB.prepare(`INSERT INTO providers(id,name,category,phone,district,token_hash,cr_number,portfolio_url,service_areas,verification_status)
-            VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, clean(body.name, 160), body.category, clean(body.phone, 40), clean(body.district, 120),
+            VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, clean(body.name, 160), body.category, phone, clean(body.district, 120),
             await sha256(token), crNumber, portfolioUrl, serviceAreas, verificationStatus).run();
         } catch (e) {
           if (!String(e).includes("cr_number")) throw e;
           await env.DB.prepare("INSERT INTO providers(id,name,category,phone,district,token_hash) VALUES (?,?,?,?,?,?)")
-            .bind(id, clean(body.name, 160), body.category, clean(body.phone, 40), clean(body.district, 120), await sha256(token)).run();
+            .bind(id, clean(body.name, 160), body.category, phone, clean(body.district, 120), await sha256(token)).run();
         }
         await notify(env, "admin", "", "provider_registered", "مزود جديد بانتظار الاعتماد", `${clean(body.name, 160)} — ${body.category}`);
         await logEvent(env, "provider_registered", "provider", id, body.category);
         return json({ ok: true, provider: { id, name: clean(body.name, 160), category: body.category, approved: 0, verificationStatus }, token }, 201, origin);
       }
+      if (request.method === "POST" && path === "/api/providers/claim") {
+        await assertRateLimit(env, request, "provider_claim", 10, 60);
+        const body = await bodyJson(request); requireFields(body, ["phone", "category", "code"]);
+        const phone = normalizeSaudiPhone(body.phone);
+        if (!phone || !CATEGORIES.has(body.category)) throw new HttpError(400, "اكتب رقم الجوال والتخصص ورمز التفعيل صح");
+        let provider;
+        try {
+          provider = await env.DB.prepare(`SELECT id,name,category,approved,activation_code_hash,activation_expires_at
+            FROM providers WHERE phone=? AND category=?`).bind(phone, body.category).first();
+        } catch { throw new HttpError(503, "تفعيل حسابات المزودين بانتظار migration 0006"); }
+        const codeHash = await sha256(clean(body.code, 40).toUpperCase());
+        if (!provider || !provider.activation_code_hash || !timingSafeEqual(codeHash, provider.activation_code_hash) ||
+            Date.parse(provider.activation_expires_at || "") <= Date.now()) {
+          throw new HttpError(401, "رمز التفعيل مو صالح أو منتهي، اطلب رمزاً جديداً من الإدارة");
+        }
+        const token = randomToken();
+        await env.DB.prepare(`UPDATE providers SET token_hash=?,account_activated=1,
+          activation_code_hash=NULL,activation_expires_at=NULL,updated_at=datetime('now') WHERE id=?`)
+          .bind(await sha256(token), provider.id).run();
+        await logEvent(env, "provider_claimed", "provider", provider.id, provider.category);
+        return json({ ok: true, provider: { id: provider.id, name: provider.name, category: provider.category, approved: provider.approved }, token }, 200, origin);
+      }
       if (request.method === "POST" && path === "/api/requests") {
+        await assertRateLimit(env, request, "request_create", 30, 60);
         const customer = await customerAuth(request, env);
         const body = await bodyJson(request); requireFields(body, ["type", "category", "description"]);
         if (!TYPES.has(body.type) || !CATEGORIES.has(body.category)) throw new HttpError(400, "نوع الطلب أو التخصص مو صالح");
@@ -501,9 +700,9 @@ export default {
         const id = crypto.randomUUID();
         const code = "MP-" + Math.floor(1000 + Math.random() * 9000) + "-" + id.slice(0, 4).toUpperCase();
         await env.DB.prepare(`INSERT INTO requests(id,code,customer_id,request_type,category,description,dimensions,district,photo_data_url,is_demo)
-          VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, code, customer.id, body.type, body.category, clean(body.description, 2000),
-          clean(body.dimensions, 200), clean(body.district, 200), photo || null, customer.is_demo ? 1 : 0).run();
-        const invitedIds = await inviteProviders(env, { id, category: body.category });
+          VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, code, customer.id, body.type, body.category, maskContactLeaks(body.description, 2000),
+          maskContactLeaks(body.dimensions, 200), clean(body.district, 200), photo || null, customer.is_demo ? 1 : 0).run();
+        const invitedIds = await inviteProviders(env, { id, category: body.category, is_demo: customer.is_demo ? 1 : 0 });
         for (const pid of invitedIds) await notify(env, "provider", pid, "new_request", "وصلك طلب جديد للتسعير الأعمى", `${code} — ${body.type} ${body.category}`, id);
         await notify(env, "admin", "", "new_request", "طلب جديد", `${code} — ${body.type} ${body.category} — مدعوون: ${invitedIds.length}`, id);
         await logEvent(env, "request_created", "request", id, code);
@@ -514,16 +713,23 @@ export default {
         if (!provider.approved) throw new HttpError(403, "المزود بانتظار اعتماد الإدارة");
         const body = await bodyJson(request); requireFields(body, ["requestId"]);
         const price = Number(body.price);
-        if (!Number.isFinite(price) || price <= 0) throw new HttpError(400, "حط سعر صحيح");
+        if (!Number.isFinite(price) || price <= 0 || price > 100000000) throw new HttpError(400, "حط سعر صحيح");
+        if (!clean(body.duration, 120) || !clean(body.warranty, 200)) throw new HttpError(400, "اكتب مدة التنفيذ والضمان مع عرضك");
         const invited = await env.DB.prepare(`SELECT r.id,r.is_demo,r.customer_id,r.code FROM request_invitations i JOIN requests r ON r.id=i.request_id
           WHERE i.request_id=? AND i.provider_id=? AND r.chosen_quote_id IS NULL AND r.status='بانتظار العروض'`)
           .bind(body.requestId, provider.id).first();
         if (!invited) throw new HttpError(403, "هالطلب مو متاح لهالمزود");
         const id = crypto.randomUUID();
         try {
-          await env.DB.prepare("INSERT INTO quotes(id,request_id,provider_id,price,duration,warranty,is_demo) VALUES (?,?,?,?,?,?,?)")
-            .bind(id, body.requestId, provider.id, price, clean(body.duration, 120), clean(body.warranty, 200), invited.is_demo || provider.is_demo ? 1 : 0).run();
+          const inserted = await env.DB.prepare(`INSERT INTO quotes(id,request_id,provider_id,price,duration,warranty,is_demo)
+            SELECT ?,?,?,?,?,?,? WHERE EXISTS (
+              SELECT 1 FROM request_invitations i JOIN requests r ON r.id=i.request_id
+              WHERE i.request_id=? AND i.provider_id=? AND r.chosen_quote_id IS NULL AND r.status='بانتظار العروض')`)
+            .bind(id, body.requestId, provider.id, price, maskContactLeaks(body.duration, 120), maskContactLeaks(body.warranty, 200),
+              invited.is_demo || provider.is_demo ? 1 : 0, body.requestId, provider.id).run();
+          if (!inserted.meta?.changes) throw new HttpError(409, "الطلب أُغلق أو تم اختيار عرض قبل وصول عرضك");
         } catch (e) {
+          if (e instanceof HttpError) throw e;
           if (String(e).includes("UNIQUE")) throw new HttpError(409, "قدّمت عرض على هالطلب من قبل");
           throw e;
         }
@@ -536,11 +742,13 @@ export default {
         const customer = await customerAuth(request, env);
         const body = await bodyJson(request); requireFields(body, ["quoteId"]);
         const quote = await env.DB.prepare(`SELECT q.id,q.provider_id,r.code FROM quotes q JOIN requests r ON r.id=q.request_id
-          WHERE q.id=? AND q.request_id=? AND r.customer_id=? AND r.chosen_quote_id IS NULL`)
+          JOIN providers p ON p.id=q.provider_id WHERE q.id=? AND q.request_id=? AND r.customer_id=? AND r.chosen_quote_id IS NULL AND p.approved=1`)
           .bind(body.quoteId, choose[1], customer.id).first();
         if (!quote) throw new HttpError(404, "العرض مو موجود أو تم الاختيار من قبل");
-        await env.DB.prepare("UPDATE requests SET chosen_quote_id=?,status='تم اختيار مزود',updated_at=datetime('now') WHERE id=? AND customer_id=?")
+        const chosen = await env.DB.prepare(`UPDATE requests SET chosen_quote_id=?,status='تم اختيار مزود',updated_at=datetime('now')
+          WHERE id=? AND customer_id=? AND chosen_quote_id IS NULL`)
           .bind(body.quoteId, choose[1], customer.id).run();
+        if (!chosen.meta?.changes) throw new HttpError(409, "تم اختيار عرض من قبل، حدّث الصفحة وشوف النتيجة");
         await notify(env, "provider", quote.provider_id, "quote_chosen", "تم اختيار عرضك", `طلب ${quote.code} — ظهرت بيانات التواصل بينك وبين العميل الحين`, choose[1]);
         await notify(env, "admin", "", "quote_chosen", "تم اختيار عرض", `طلب ${quote.code}`, choose[1]);
         await logEvent(env, "quote_chosen", "request", choose[1], quote.code);
@@ -552,13 +760,33 @@ export default {
         const body = await bodyJson(request);
         const stars = Number(body.stars);
         if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new HttpError(400, "التقييم من 1 إلى 5");
-        const row = await env.DB.prepare(`SELECT r.id,r.is_demo,q.provider_id FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id
+        if (body.completed !== true) throw new HttpError(400, "أكّد اكتمال الشغل أولاً قبل التقييم");
+        const row = await env.DB.prepare(`SELECT r.id,r.is_demo,r.status,q.provider_id,q.price,p.created_at AS provider_created_at
+          FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id JOIN providers p ON p.id=q.provider_id
           WHERE r.id=? AND r.customer_id=?`).bind(rating[1], customer.id).first();
         if (!row) throw new HttpError(404, "اختر عرض أولاً قبل التقييم");
-        await env.DB.prepare(`INSERT INTO ratings(id,request_id,customer_id,provider_id,stars,is_demo) VALUES (?,?,?,?,?,?)
-          ON CONFLICT(request_id) DO UPDATE SET stars=excluded.stars`)
+        const existingRating = await env.DB.prepare("SELECT id FROM ratings WHERE request_id=?").bind(row.id).first();
+        if (existingRating) throw new HttpError(409, "قيّمت هالطلب من قبل، تواصل مع الدعم إذا تحتاج تصحيح");
+        await env.DB.prepare(`INSERT INTO ratings(id,request_id,customer_id,provider_id,stars,is_demo) VALUES (?,?,?,?,?,?)`)
           .bind(crypto.randomUUID(), row.id, customer.id, row.provider_id, stars, row.is_demo).run();
         await env.DB.prepare("UPDATE requests SET status='مكتمل',updated_at=datetime('now') WHERE id=?").bind(row.id).run();
+        if (!row.is_demo) {
+          try {
+            const ageDays = (Date.now() - Date.parse(row.provider_created_at || new Date().toISOString())) / 86400000;
+            const rate = ageDays <= 31 ? 0.05 : 0.03;
+            const amount = Math.round(Number(row.price || 0) * rate * 100) / 100;
+            if (amount > 0) {
+              const invoiceId = crypto.randomUUID();
+              const invoiceNo = "INV-" + new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + invoiceId.slice(0, 6).toUpperCase();
+              const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
+                (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,notes)
+                VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(invoiceId, invoiceNo, row.provider_id, row.id, "commission", amount,
+                "SAR", "manual", await settingValue(env, "payment_link", ""),
+                `عمولة ${rate * 100}% من طلب مكتمل`).run();
+              if (inserted.meta?.changes) await notify(env, "provider", row.provider_id, "invoice", "عندك فاتورة عمولة جديدة", `${invoiceNo} — المبلغ ${amount} SAR`);
+            }
+          } catch { /* الفواتير قبل migration 0003/0006 لا تكسر التقييم */ }
+        }
         await notify(env, "provider", row.provider_id, "rating", "وصلك تقييم جديد", `تقييمك ${stars} من 5`, row.id);
         await logEvent(env, "rating_submitted", "request", row.id, String(stars));
         return json({ ok: true }, 200, origin);
@@ -577,11 +805,13 @@ export default {
         return json({ ok: true }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/support-tickets") {
+        await assertRateLimit(env, request, "support_ticket", 10, 60);
         const body = await bodyJson(request); requireFields(body, ["subject", "message"]);
         let type = "guest", ownerId = "", name = clean(body.name, 120), phone = clean(body.phone, 40);
         if (bearer(request)) { const c = await customerAuth(request, env); type = "customer"; ownerId = c.id; name = name || c.name; phone = phone || c.phone; }
         else if (request.headers.get("x-provider-token")) { const pr = await providerAuth(request, env); type = "provider"; ownerId = pr.id; name = name || pr.name; phone = phone || pr.phone; }
-        if (!name || !phone) throw new HttpError(400, "اكتب اسمك ورقم جوالك حتى نرد عليك");
+        phone = normalizeSaudiPhone(phone);
+        if (!name || !phone) throw new HttpError(400, "اكتب اسمك ورقم جوال سعودي صحيح حتى نرد عليك");
         const id = crypto.randomUUID();
         try {
           await env.DB.prepare(`INSERT INTO support_tickets(id,requester_type,requester_id,name,phone,subject,message) VALUES (?,?,?,?,?,?,?)`)
@@ -594,34 +824,42 @@ export default {
       if (request.method === "GET" && path === "/api/admin/auth/status") {
         let setupRequired;
         try {
+          await ensureAdminSchema(env);
           setupRequired = (await adminAccountCount(env)) === 0;
         } catch {
           throw new HttpError(503, "جداول حساب الإدارة مو جاهزة بقاعدة البيانات، طبّق ترحيل حسابات الإدارة ثم حاول مرة ثانية");
         }
         let account = null;
         try { account = await adminSessionAuth(request, env); } catch { account = null; }
-        return json({ ok: true, setupRequired, authenticated: !!account, username: account?.username || null }, 200, origin);
+        return json({ ok: true, setupRequired, authenticated: !!account, username: account?.username || null,
+          account: publicAdminAccount(account) }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/admin/setup") {
+        await assertRateLimit(env, request, "admin_setup", 10, 60);
         if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز إعداد الإدارة مو صالح");
         const body = await bodyJson(request);
         const username = normalizeAdminUsername(body.username);
         validateAdminCredentials(username, body.password);
         if ((await adminAccountCount(env)) > 0) throw new HttpError(409, "حساب الإدارة الأول موجود من قبل، سجّل دخولك أو استخدم الاسترداد");
+        await ensureAdminSchema(env);
         const id = crypto.randomUUID();
         const hashed = await hashAdminPassword(body.password);
-        await env.DB.prepare(`INSERT INTO admin_accounts
-          (id,username,username_norm,password_hash,password_salt,password_iterations)
-          VALUES (?,?,?,?,?,?)`)
+        const insertedOwner = await env.DB.prepare(`INSERT INTO admin_accounts
+          (id,username,username_norm,password_hash,password_salt,password_iterations,role,permissions,must_change_password)
+          SELECT ?,?,?,?,?,?,'owner','["*"]',0 WHERE NOT EXISTS (SELECT 1 FROM admin_accounts)`)
           .bind(id, username, username, hashed.hash, hashed.salt, hashed.iterations).run();
+        if (!insertedOwner.meta?.changes) throw new HttpError(409, "حساب الإدارة الأول موجود من قبل، سجّل دخولك أو استخدم الاسترداد");
         const session = await createAdminSession(env, id);
-        await logAdmin(env, "create_first_admin_account", "admin_account", id, username);
-        return json({ ok: true, username, sessionToken: session.token, expiresAt: session.expiresAt }, 201, origin);
+        const account = { id, username, role: "owner", permissions: '["*"]', active: 1, must_change_password: 0 };
+        await logAdmin(env, "create_first_admin_account", "admin_account", id, username, account);
+        return json({ ok: true, username, account: publicAdminAccount(account),
+          sessionToken: session.token, expiresAt: session.expiresAt }, 201, origin);
       }
       if (request.method === "POST" && path === "/api/admin/login") {
         const body = await bodyJson(request);
         const username = normalizeAdminUsername(body.username);
         if (!username || !body.password) throw new HttpError(400, "اكتب اسم حساب الإدارة وكلمة السر");
+        await ensureAdminSchema(env);
         await assertAdminLoginNotRateLimited(env, request, username);
         const account = await env.DB.prepare("SELECT * FROM admin_accounts WHERE username_norm=? AND active=1").bind(username).first();
         const valid = await verifyAdminPassword(body.password, account);
@@ -629,8 +867,10 @@ export default {
         if (!valid) throw new HttpError(401, "اسم حساب الإدارة أو كلمة السر مو صحيحة");
         await env.DB.prepare("UPDATE admin_accounts SET last_login_at=datetime('now'),updated_at=datetime('now') WHERE id=?").bind(account.id).run();
         const session = await createAdminSession(env, account.id);
-        await logAdmin(env, "admin_login", "admin_account", account.id, account.username);
-        return json({ ok: true, username: account.username, sessionToken: session.token, expiresAt: session.expiresAt }, 200, origin);
+        await logAdmin(env, "admin_login", "admin_account", account.id, account.username, account);
+        return json({ ok: true, username: account.username, account: publicAdminAccount(account),
+          mustChangePassword: !!account.must_change_password,
+          sessionToken: session.token, expiresAt: session.expiresAt }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/admin/logout") {
         const token = request.headers.get("x-admin-session") || "";
@@ -641,46 +881,142 @@ export default {
         return json({ ok: true }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/admin/change-password") {
-        const account = await adminSessionAuth(request, env);
-        if (!account) throw new HttpError(401, "لازم تسجّل دخولك للإدارة أولاً");
+        const account = await adminAuth(request, env, { allowMustChangePassword: true });
         const body = await bodyJson(request);
         validateAdminCredentials(account.username_norm, body.newPassword);
         const stored = await env.DB.prepare("SELECT * FROM admin_accounts WHERE id=? AND active=1").bind(account.id).first();
         if (!(await verifyAdminPassword(body.currentPassword, stored))) throw new HttpError(401, "كلمة السر الحالية مو صحيحة");
         const hashed = await hashAdminPassword(body.newPassword);
         await env.DB.prepare(`UPDATE admin_accounts
-          SET password_hash=?,password_salt=?,password_iterations=?,updated_at=datetime('now') WHERE id=?`)
+          SET password_hash=?,password_salt=?,password_iterations=?,must_change_password=0,updated_at=datetime('now') WHERE id=?`)
           .bind(hashed.hash, hashed.salt, hashed.iterations, account.id).run();
         await env.DB.prepare("UPDATE admin_sessions SET revoked_at=datetime('now') WHERE admin_id=? AND id<>? AND revoked_at IS NULL")
           .bind(account.id, account.session_id).run();
-        await logAdmin(env, "admin_change_password", "admin_account", account.id, account.username);
+        await logAdmin(env, "admin_change_password", "admin_account", account.id, account.username, account);
         return json({ ok: true }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/admin/recovery/reset-password") {
+        await assertRateLimit(env, request, "admin_recovery", 10, 60);
         if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز استرداد الإدارة مو صالح");
         const body = await bodyJson(request);
         const username = normalizeAdminUsername(body.username);
         validateAdminCredentials(username, body.newPassword);
-        const account = await env.DB.prepare("SELECT id,username FROM admin_accounts WHERE username_norm=?").bind(username).first();
+        await ensureAdminSchema(env);
+        const account = await env.DB.prepare("SELECT id,username,role FROM admin_accounts WHERE username_norm=?").bind(username).first();
         if (!account) throw new HttpError(404, "حساب الإدارة مو موجود");
+        if (account.role !== "owner") throw new HttpError(403, "استرداد رمز الإعداد للمالك الرئيسي بس، والأدمن الإضافي يعيد المالك تعيين كلمة سره من اللوحة");
         const hashed = await hashAdminPassword(body.newPassword);
         await env.DB.prepare(`UPDATE admin_accounts
           SET password_hash=?,password_salt=?,password_iterations=?,active=1,updated_at=datetime('now') WHERE id=?`)
           .bind(hashed.hash, hashed.salt, hashed.iterations, account.id).run();
         await env.DB.prepare("UPDATE admin_sessions SET revoked_at=datetime('now') WHERE admin_id=? AND revoked_at IS NULL")
           .bind(account.id).run();
-        await logAdmin(env, "admin_recovery_reset_password", "admin_account", account.id, account.username);
+        await logAdmin(env, "admin_recovery_reset_password", "admin_account", account.id, account.username, account);
         return json({ ok: true }, 200, origin);
       }
 
       if (request.method === "POST" && path === "/api/admin/import/providers-sheet") {
-        if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز إعداد الإدارة مو صالح");
+        await assertRateLimit(env, request, "admin_import", 10, 60);
+        let ownerSession = null;
+        try { ownerSession = await adminSessionAuth(request, env); } catch { ownerSession = null; }
+        if (!recoveryTokenValid(request, env) && !isOwner(ownerSession)) {
+          throw new HttpError(401, "استيراد المزودين للمالك الرئيسي أو برمز إعداد الإدارة بس");
+        }
         const counts = await importProvidersFromSheet(env);
         return json({ ok: true, message: "تم استيراد المزودين وهم بانتظار الاعتماد والتوثيق", counts }, 200, origin);
       }
 
       if (path.startsWith("/api/admin/")) {
-        await adminAuth(request, env);
+        const actor = await adminAuth(request, env);
+        // مسارات حذف التطبيق/قاعدة البيانات/البيانات الأساسية غير موجودة أصلاً،
+        // وأي محاولة لها ممنوعة صراحة حتى على الأدمن الإضافي.
+        if (request.method === "DELETE" && /^\/api\/admin\/(app|application|database|data|all|reset|wipe)(\/|$)/.test(path)) {
+          throw new HttpError(403, "حذف التطبيق أو قاعدة البيانات أو البيانات الأساسية ممنوع من لوحة الإدارة");
+        }
+        if (path === "/api/admin/accounts" || path.startsWith("/api/admin/accounts/")) {
+          requireOwner(actor);
+          if (request.method === "GET" && path === "/api/admin/accounts") {
+            const rows = await env.DB.prepare(`SELECT id,username,role,permissions,active,must_change_password,
+              last_login_at,created_at,created_by FROM admin_accounts
+              ORDER BY CASE role WHEN 'owner' THEN 0 ELSE 1 END,created_at ASC`).all();
+            let audit = [];
+            try {
+              const logs = await env.DB.prepare(`SELECT id,action,entity_type,entity_id,details,actor_id,actor_username,created_at
+                FROM admin_actions WHERE entity_type='admin_account' ORDER BY created_at DESC LIMIT 100`).all();
+              audit = logs.results || [];
+            } catch { audit = []; }
+            return json({ ok: true, accounts: (rows.results || []).map(publicAdminAccount), audit,
+              permissionLabels: ADMIN_PERMISSION_LABELS }, 200, origin);
+          }
+          if (request.method === "POST" && path === "/api/admin/accounts") {
+            const body = await bodyJson(request);
+            const username = normalizeAdminUsername(body.username);
+            validateAdminCredentials(username, body.password);
+            const permissions = validateAdminPermissions(body.permissions);
+            const existing = await env.DB.prepare("SELECT id FROM admin_accounts WHERE username_norm=?").bind(username).first();
+            if (existing) throw new HttpError(409, "اسم حساب الإدارة مستخدم من قبل");
+            const id = crypto.randomUUID();
+            const hashed = await hashAdminPassword(body.password);
+            await env.DB.prepare(`INSERT INTO admin_accounts
+              (id,username,username_norm,password_hash,password_salt,password_iterations,role,permissions,must_change_password,created_by)
+              VALUES (?,?,?,?,?,?,'admin',?,1,?)`)
+              .bind(id, username, username, hashed.hash, hashed.salt, hashed.iterations,
+                JSON.stringify(permissions), actor.id).run();
+            await logAdmin(env, "create_admin_account", "admin_account", id,
+              `${username};permissions=${permissions.join(",") || "none"}`, actor);
+            const created = await env.DB.prepare("SELECT * FROM admin_accounts WHERE id=?").bind(id).first();
+            return json({ ok: true, account: publicAdminAccount(created) }, 201, origin);
+          }
+          const accountMatch = path.match(/^\/api\/admin\/accounts\/([^/]+)(?:\/(reset-password))?$/);
+          if (accountMatch) {
+            const targetId = decodeURIComponent(accountMatch[1]);
+            const target = await env.DB.prepare("SELECT * FROM admin_accounts WHERE id=?").bind(targetId).first();
+            if (!target) throw new HttpError(404, "حساب الإدارة مو موجود");
+            if (target.role === "owner") {
+              throw new HttpError(403, "حساب المالك الرئيسي محمي: ما ينحذف ولا يوقف ولا تنخفض صلاحياته ولا تتغير كلمة سره من حساب ثانٍ");
+            }
+            if (target.id === actor.id) throw new HttpError(403, "ما تقدر تحذف أو توقف حسابك بنفسك من إدارة الحسابات");
+            if (request.method === "PATCH" && !accountMatch[2]) {
+              const body = await bodyJson(request);
+              if (body.role !== undefined && body.role !== "admin") {
+                throw new HttpError(403, "ترقية أي حساب لمالك أو تغيير الملكية ممنوعة من اللوحة");
+              }
+              const permissions = body.permissions === undefined
+                ? parseAdminPermissions(target.permissions) : validateAdminPermissions(body.permissions);
+              const active = body.active === undefined ? target.active : (body.active ? 1 : 0);
+              await env.DB.prepare("UPDATE admin_accounts SET permissions=?,active=?,updated_at=datetime('now') WHERE id=? AND role='admin'")
+                .bind(JSON.stringify(permissions), active, target.id).run();
+              if (!active) {
+                await env.DB.prepare("UPDATE admin_sessions SET revoked_at=datetime('now') WHERE admin_id=? AND revoked_at IS NULL")
+                  .bind(target.id).run();
+              }
+              await logAdmin(env, active ? "update_admin_account" : "disable_admin_account", "admin_account", target.id,
+                `${target.username};active=${active};permissions=${permissions.join(",") || "none"}`, actor);
+              const updated = await env.DB.prepare("SELECT * FROM admin_accounts WHERE id=?").bind(target.id).first();
+              return json({ ok: true, account: publicAdminAccount(updated) }, 200, origin);
+            }
+            if (request.method === "POST" && accountMatch[2] === "reset-password") {
+              const body = await bodyJson(request);
+              validateAdminCredentials(target.username_norm, body.password);
+              const hashed = await hashAdminPassword(body.password);
+              await env.DB.prepare(`UPDATE admin_accounts SET password_hash=?,password_salt=?,password_iterations=?,
+                must_change_password=1,updated_at=datetime('now') WHERE id=? AND role='admin'`)
+                .bind(hashed.hash, hashed.salt, hashed.iterations, target.id).run();
+              await env.DB.prepare("UPDATE admin_sessions SET revoked_at=datetime('now') WHERE admin_id=? AND revoked_at IS NULL")
+                .bind(target.id).run();
+              await logAdmin(env, "reset_admin_password", "admin_account", target.id, target.username, actor);
+              return json({ ok: true }, 200, origin);
+            }
+            if (request.method === "DELETE" && !accountMatch[2]) {
+              const owners = await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_accounts WHERE role='owner' AND active=1").first();
+              if (Number(owners?.n || 0) < 1) throw new HttpError(403, "ما ينحذف أي حساب إدارة بدون مالك رئيسي نشط");
+              await env.DB.prepare("DELETE FROM admin_accounts WHERE id=? AND role='admin'").bind(target.id).run();
+              await logAdmin(env, "delete_admin_account", "admin_account", target.id, target.username, actor);
+              return json({ ok: true }, 200, origin);
+            }
+          }
+          throw new HttpError(404, "هالمسار مو موجود");
+        }
         if (request.method === "GET" && path === "/api/admin/overview") {
           let providers;
           try {
@@ -694,15 +1030,19 @@ export default {
               (SELECT COUNT(*) FROM quotes q WHERE q.request_id=r.id) AS quote_count,
               (SELECT COUNT(*) FROM request_invitations i WHERE i.request_id=r.id) AS invited_count
               FROM requests r JOIN customers c ON c.id=r.customer_id ORDER BY r.created_at DESC LIMIT 200`).all(),
-            env.DB.prepare(`SELECT (SELECT COUNT(*) FROM requests) AS requests,(SELECT COUNT(*) FROM providers) AS providers,
-              (SELECT COUNT(*) FROM quotes) AS quotes,
-              (SELECT COUNT(*) FROM requests WHERE chosen_quote_id IS NOT NULL) AS chosen,
-              (SELECT COUNT(*) FROM requests WHERE status='مكتمل') AS completed,
-              (SELECT COUNT(*) FROM providers WHERE approved=1) AS approved_providers,
-              (SELECT COUNT(*) FROM providers WHERE approved=0) AS pending_providers,
+            env.DB.prepare(`SELECT (SELECT COUNT(*) FROM requests WHERE is_demo=0) AS requests,(SELECT COUNT(*) FROM providers WHERE is_demo=0) AS providers,
+              (SELECT COUNT(*) FROM quotes WHERE is_demo=0) AS quotes,
+              (SELECT COUNT(*) FROM requests WHERE chosen_quote_id IS NOT NULL AND is_demo=0) AS chosen,
+              (SELECT COUNT(*) FROM requests WHERE status='مكتمل' AND is_demo=0) AS completed,
+              (SELECT COUNT(*) FROM providers WHERE approved=1 AND is_demo=0) AS approved_providers,
+              (SELECT COUNT(*) FROM providers WHERE approved=0 AND is_demo=0) AS pending_providers,
               (SELECT COALESCE(AVG(stars),0) FROM ratings) AS avg_rating,
               (SELECT COUNT(*) FROM ratings) AS ratings`).first(),
           ]);
+          const canProviders = hasAdminPermission(actor, "providers");
+          const canRequests = hasAdminPermission(actor, "requests");
+          const canInvoices = hasAdminPermission(actor, "invoices");
+          const canSupport = hasAdminPermission(actor, "support");
           let metrics = { ...counts }, invoices = [], tickets = [], events = [], errors = [], adminNotifications = [];
           try {
             const extra = await env.DB.prepare(`SELECT
@@ -714,43 +1054,91 @@ export default {
             metrics = { ...counts, ...extra };
             const inv = await env.DB.prepare(`SELECT v.*,p.name AS provider_name FROM invoices v LEFT JOIN providers p ON p.id=v.provider_id
               ORDER BY v.created_at DESC LIMIT 200`).all();
-            invoices = (inv.results || []).map(publicInvoice);
-            const tk = await env.DB.prepare("SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 100").all();
-            tickets = (tk.results || []).map(publicTicket);
-            const ev = await env.DB.prepare("SELECT * FROM app_events ORDER BY created_at DESC LIMIT 50").all();
-            events = ev.results || [];
-            const er = await env.DB.prepare("SELECT * FROM error_events ORDER BY created_at DESC LIMIT 50").all();
-            errors = er.results || [];
-            adminNotifications = await listNotifications(env, "admin", "");
+            invoices = canInvoices ? (inv.results || []).map(publicInvoice) : [];
+            if (canSupport) {
+              const tk = await env.DB.prepare("SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 100").all();
+              tickets = (tk.results || []).map(publicTicket);
+            }
+            if (isOwner(actor)) {
+              const ev = await env.DB.prepare("SELECT * FROM app_events ORDER BY created_at DESC LIMIT 50").all();
+              events = ev.results || [];
+              const er = await env.DB.prepare("SELECT * FROM error_events ORDER BY created_at DESC LIMIT 50").all();
+              errors = er.results || [];
+              adminNotifications = await listNotifications(env, "admin", "");
+            }
           } catch { /* قبل migration 0003: لوحة الأرقام الأساسية بس */ }
           metrics.conversion = metrics.requests ? Math.round((Number(metrics.chosen || 0) / Number(metrics.requests)) * 1000) / 10 : 0;
-          return json({ ok: true, maxProviders: await maxProviders(env), paymentLink: await settingValue(env, "payment_link", ""),
-            counts, metrics, invoices, tickets, events, errors, adminNotifications,
-            providers: providers.results || [],
-            requests: (requests.results || []).map((r) => ({ ...publicRequest(r), customerName: r.customer_name, customerPhone: r.customer_phone, quoteCount: r.quote_count, invitedCount: r.invited_count })) }, 200, origin);
+          const safeCounts = {
+            requests: canRequests ? counts.requests : 0,
+            providers: canProviders ? counts.providers : 0,
+            quotes: canRequests ? counts.quotes : 0,
+            chosen: canRequests ? counts.chosen : 0,
+            completed: canRequests ? counts.completed : 0,
+            approved_providers: canProviders ? counts.approved_providers : 0,
+            pending_providers: canProviders ? counts.pending_providers : 0,
+            avg_rating: canRequests ? counts.avg_rating : 0,
+            ratings: canRequests ? counts.ratings : 0,
+          };
+          const safeMetrics = { ...safeCounts,
+            verified_providers: canProviders ? (metrics.verified_providers || 0) : 0,
+            paid_total: canInvoices ? (metrics.paid_total || 0) : 0,
+            commission_paid: canInvoices ? (metrics.commission_paid || 0) : 0,
+            unpaid_total: canInvoices ? (metrics.unpaid_total || 0) : 0,
+            open_tickets: canSupport ? (metrics.open_tickets || 0) : 0,
+            conversion: canRequests ? metrics.conversion : 0 };
+          const safeProviders = canProviders ? (providers.results || [])
+            : canInvoices ? (providers.results || []).map((provider) => ({
+                id: provider.id, name: provider.name, category: provider.category,
+                approved: provider.approved, is_demo: provider.is_demo,
+                verification_status: provider.verification_status || "غير موثق",
+              })) : [];
+          return json({ ok: true, account: publicAdminAccount(actor),
+            maxProviders: await maxProviders(env),
+            paymentLink: isOwner(actor) ? await settingValue(env, "payment_link", "") : "",
+            counts: safeCounts, metrics: safeMetrics, invoices, tickets, events, errors, adminNotifications,
+            providers: safeProviders,
+            requests: canRequests ? (requests.results || []).map((r) => ({ ...publicRequest(r), customerName: r.customer_name, customerPhone: r.customer_phone, quoteCount: r.quote_count, invitedCount: r.invited_count })) : [] }, 200, origin);
         }
         const approve = path.match(/^\/api\/admin\/providers\/([^/]+)\/approval$/);
         if (request.method === "PATCH" && approve) {
+          requireAdminPermission(actor, "providers");
           const body = await bodyJson(request);
+          if (typeof body.approved !== "boolean") throw new HttpError(400, "حدد الاعتماد أو الإيقاف صراحة");
           const approved = body.approved ? 1 : 0;
           const result = await env.DB.prepare("UPDATE providers SET approved=?,updated_at=datetime('now') WHERE id=?").bind(approved, approve[1]).run();
           if (!result.meta?.changes) throw new HttpError(404, "المزود مو موجود");
-          await logAdmin(env, approved ? "approve_provider" : "suspend_provider", "provider", approve[1]);
+          await logAdmin(env, approved ? "approve_provider" : "suspend_provider", "provider", approve[1], "", actor);
           await notify(env, "provider", approve[1], approved ? "provider_approved" : "provider_suspended",
             approved ? "تم اعتمادك كمزود" : "تم إيقاف حسابك مؤقتاً",
             approved ? "الحين توصلك الطلبات اللي تناسب تخصصك للتسعير الأعمى" : "تواصل مع الدعم لمعرفة التفاصيل");
           await logEvent(env, approved ? "provider_approved" : "provider_suspended", "provider", approve[1]);
           return json({ ok: true }, 200, origin);
         }
+        const activation = path.match(/^\/api\/admin\/providers\/([^/]+)\/activation-code$/);
+        if (request.method === "POST" && activation) {
+          requireAdminPermission(actor, "providers");
+          const provider = await env.DB.prepare("SELECT id,name,phone,category FROM providers WHERE id=?").bind(activation[1]).first();
+          if (!provider) throw new HttpError(404, "المزود مو موجود");
+          const code = randomToken().replace(/[^A-Z0-9]/gi, "").slice(0, 10).toUpperCase();
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+          try {
+            await env.DB.prepare(`UPDATE providers SET activation_code_hash=?,activation_expires_at=?,updated_at=datetime('now') WHERE id=?`)
+              .bind(await sha256(code), expiresAt, provider.id).run();
+          } catch { throw new HttpError(503, "تفعيل حسابات المزودين بانتظار migration 0006"); }
+          await logAdmin(env, "issue_provider_activation_code", "provider", provider.id, provider.category, actor);
+          return json({ ok: true, code, expiresAt, provider: { id: provider.id, name: provider.name, phone: provider.phone, category: provider.category } }, 200, origin);
+        }
         if (request.method === "PUT" && path === "/api/admin/settings") {
           const body = await bodyJson(request);
+          if (body.maxProviders !== undefined) requireAdminPermission(actor, "settings");
+          if (body.paymentLink !== undefined) requireOwner(actor);
           const out = { ok: true };
           if (body.maxProviders !== undefined) {
             const value = Number(body.maxProviders);
             if (![6, 12].includes(value)) throw new HttpError(400, "الحد المسموح 6 أو 12 بس");
             await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES ('max_providers',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
               .bind(String(value)).run();
-            await logAdmin(env, "update_max_providers", "settings", "max_providers", String(value));
+            await logAdmin(env, "update_max_providers", "settings", "max_providers", String(value), actor);
             out.maxProviders = value;
           }
           if (body.paymentLink !== undefined) {
@@ -758,82 +1146,108 @@ export default {
             if (link && !/^https:\/\//i.test(link)) throw new HttpError(400, "رابط الدفع لازم يبدأ بـ https");
             await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES ('payment_link',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
               .bind(link).run();
-            await logAdmin(env, "update_payment_link", "settings", "payment_link", link ? "set" : "cleared");
+            await logAdmin(env, "update_payment_link", "settings", "payment_link", link ? "set" : "cleared", actor);
             out.paymentLink = link;
           }
           return json(out, 200, origin);
         }
         const verify = path.match(/^\/api\/admin\/providers\/([^/]+)\/verification$/);
         if (request.method === "PATCH" && verify) {
+          requireAdminPermission(actor, "providers");
           const body = await bodyJson(request);
           const status = clean(body.status, 40);
           if (!["موثق", "مرفوض", "بانتظار التوثيق", "غير موثق"].includes(status)) throw new HttpError(400, "حالة التوثيق مو صالحة");
           let result;
           try {
             result = await env.DB.prepare(`UPDATE providers SET verification_status=?,
-              verified_at=CASE WHEN ?='موثق' THEN datetime('now') ELSE verified_at END,updated_at=datetime('now') WHERE id=?`)
+              verified_at=CASE WHEN ?='موثق' THEN datetime('now') ELSE NULL END,updated_at=datetime('now') WHERE id=?`)
               .bind(status, status, verify[1]).run();
           } catch { throw new HttpError(503, "التوثيق بانتظار تفعيل migration 0003 على قاعدة البيانات"); }
           if (!result.meta?.changes) throw new HttpError(404, "المزود مو موجود");
-          await logAdmin(env, "provider_verification", "provider", verify[1], status);
+          await logAdmin(env, "provider_verification", "provider", verify[1], status, actor);
           await notify(env, "provider", verify[1], "verification", status === "موثق" ? "تم توثيق حسابك" : "تحديث حالة التوثيق",
             status === "موثق" ? "شارة «مزود موثق» تظهر للعملاء مع عروضك بدون كشف اسمك قبل الاختيار" : `حالة توثيقك الحين: ${status}`);
           await logEvent(env, "provider_verification", "provider", verify[1], status);
           return json({ ok: true, verificationStatus: status }, 200, origin);
         }
         if (request.method === "POST" && path === "/api/admin/invoices") {
+          requireAdminPermission(actor, "invoices");
           const body = await bodyJson(request); requireFields(body, ["providerId"]);
           const amount = Number(body.amount);
-          if (!Number.isFinite(amount) || amount < 0) throw new HttpError(400, "حط مبلغ صحيح");
+          if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) throw new HttpError(400, "حط مبلغ صحيح أكبر من صفر");
+          const currency = clean(body.currency, 20).toUpperCase();
+          if (currency && !/^[A-Z]{3}$/.test(currency)) throw new HttpError(400, "اكتب رمز العملة بثلاثة حروف أو اتركه فاضي");
+          const dueAt = clean(body.dueAt, 40);
+          if (dueAt && !/^\d{4}-\d{2}-\d{2}$/.test(dueAt)) throw new HttpError(400, "تاريخ الاستحقاق مو صالح");
           const kind = ["commission", "subscription", "manual"].includes(body.kind) ? body.kind : "manual";
           const method = ["manual", "bank_transfer", "payment_link"].includes(body.paymentMethod) ? body.paymentMethod : "manual";
           const paymentUrl = clean(body.paymentUrl, 500) || (method === "payment_link" ? await settingValue(env, "payment_link", "") : "");
           if (paymentUrl && !/^https:\/\//i.test(paymentUrl)) throw new HttpError(400, "رابط الدفع لازم يبدأ بـ https");
           const provider = await env.DB.prepare("SELECT id FROM providers WHERE id=?").bind(body.providerId).first();
           if (!provider) throw new HttpError(404, "المزود مو موجود");
+          if (body.requestId) {
+            const owned = await env.DB.prepare(`SELECT r.id FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id
+              WHERE r.id=? AND q.provider_id=?`).bind(clean(body.requestId, 80), body.providerId).first();
+            if (!owned) throw new HttpError(400, "هالطلب مو مختار لهالمزود، فما تنربط الفاتورة فيه");
+          }
           const id = crypto.randomUUID();
           const invoiceNo = "INV-" + new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + id.slice(0, 6).toUpperCase();
           try {
             await env.DB.prepare(`INSERT INTO invoices(id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,due_at,notes)
               VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(id, invoiceNo, body.providerId, clean(body.requestId, 80) || null, kind, amount,
-              clean(body.currency, 20), method, paymentUrl, clean(body.dueAt, 40) || null, clean(body.notes, 500)).run();
-          } catch { throw new HttpError(503, "الفواتير بانتظار تفعيل migration 0003 على قاعدة البيانات"); }
-          await logAdmin(env, "create_invoice", "invoice", id, invoiceNo);
-          await notify(env, "provider", body.providerId, "invoice", "عندك فاتورة جديدة", `${invoiceNo} — المبلغ ${amount}${clean(body.currency, 20) ? " " + clean(body.currency, 20) : ""}`);
+              currency, method, paymentUrl, dueAt || null, clean(body.notes, 500)).run();
+          } catch (e) {
+            if (String(e).includes("UNIQUE")) throw new HttpError(409, "فيه فاتورة عمولة مسجلة لهالطلب من قبل، ما نكررها");
+            throw new HttpError(503, "الفواتير بانتظار تفعيل migration 0003 على قاعدة البيانات");
+          }
+          await logAdmin(env, "create_invoice", "invoice", id, invoiceNo, actor);
+          await notify(env, "provider", body.providerId, "invoice", "عندك فاتورة جديدة", `${invoiceNo} — المبلغ ${amount}${currency ? " " + currency : ""}`);
           await logEvent(env, "invoice_created", "invoice", id, invoiceNo);
           return json({ ok: true, invoice: { id, invoiceNo } }, 201, origin);
         }
         const invoicePatch = path.match(/^\/api\/admin\/invoices\/([^/]+)$/);
         if (request.method === "PATCH" && invoicePatch) {
+          requireAdminPermission(actor, "invoices");
           const body = await bodyJson(request);
           const status = clean(body.status, 40);
           if (!["غير مدفوعة", "بانتظار التأكيد", "مدفوعة", "ملغاة"].includes(status)) throw new HttpError(400, "حالة الدفع مو صالحة");
-          let result;
+          const inv = await env.DB.prepare("SELECT provider_id,invoice_no,status FROM invoices WHERE id=?").bind(invoicePatch[1]).first();
+          if (!inv) throw new HttpError(404, "الفاتورة مو موجودة");
+          const transitions = {
+            "غير مدفوعة": ["بانتظار التأكيد", "مدفوعة", "ملغاة"],
+            "بانتظار التأكيد": ["مدفوعة", "غير مدفوعة", "ملغاة"],
+            "مدفوعة": ["غير مدفوعة"],
+            "ملغاة": [],
+          };
+          if (status !== inv.status && !(transitions[inv.status] || []).includes(status)) {
+            throw new HttpError(409, `ما تقدر تنقل الفاتورة من «${inv.status}» إلى «${status}»`);
+          }
           try {
-            result = await env.DB.prepare(`UPDATE invoices SET status=?,
-              paid_at=CASE WHEN ?='مدفوعة' THEN datetime('now') ELSE paid_at END,updated_at=datetime('now') WHERE id=?`)
+            await env.DB.prepare(`UPDATE invoices SET status=?,
+              paid_at=CASE WHEN ?='مدفوعة' THEN datetime('now') ELSE NULL END,updated_at=datetime('now') WHERE id=?`)
               .bind(status, status, invoicePatch[1]).run();
           } catch { throw new HttpError(503, "الفواتير بانتظار تفعيل migration 0003 على قاعدة البيانات"); }
-          if (!result.meta?.changes) throw new HttpError(404, "الفاتورة مو موجودة");
-          const inv = await env.DB.prepare("SELECT provider_id,invoice_no FROM invoices WHERE id=?").bind(invoicePatch[1]).first();
-          await logAdmin(env, "update_invoice_status", "invoice", invoicePatch[1], status);
+          await logAdmin(env, "update_invoice_status", "invoice", invoicePatch[1], status, actor);
           if (inv?.provider_id) await notify(env, "provider", inv.provider_id, "invoice_status", "تحديث حالة فاتورة", `${inv.invoice_no} — ${status}`);
           await logEvent(env, "invoice_status", "invoice", invoicePatch[1], status);
           return json({ ok: true }, 200, origin);
         }
         const ticketPatch = path.match(/^\/api\/admin\/support-tickets\/([^/]+)$/);
         if (request.method === "PATCH" && ticketPatch) {
+          requireAdminPermission(actor, "support");
           const body = await bodyJson(request);
-          const status = clean(body.status, 40) || "تم الرد";
+          const existingTicket = await env.DB.prepare("SELECT status,admin_reply FROM support_tickets WHERE id=?").bind(ticketPatch[1]).first();
+          if (!existingTicket) throw new HttpError(404, "التذكرة مو موجودة");
+          const status = body.status === undefined ? existingTicket.status : clean(body.status, 40);
           if (!["جديدة", "قيد المعالجة", "تم الرد", "مغلقة"].includes(status)) throw new HttpError(400, "حالة التذكرة مو صالحة");
           let result;
           try {
             result = await env.DB.prepare("UPDATE support_tickets SET status=?,admin_reply=?,updated_at=datetime('now') WHERE id=?")
-              .bind(status, clean(body.adminReply, 2000), ticketPatch[1]).run();
+              .bind(status, body.adminReply === undefined ? existingTicket.admin_reply : clean(body.adminReply, 2000), ticketPatch[1]).run();
           } catch { throw new HttpError(503, "الدعم بانتظار تفعيل migration 0003 على قاعدة البيانات"); }
           if (!result.meta?.changes) throw new HttpError(404, "التذكرة مو موجودة");
           const ticket = await env.DB.prepare("SELECT requester_type,requester_id,subject FROM support_tickets WHERE id=?").bind(ticketPatch[1]).first();
-          await logAdmin(env, "update_support_ticket", "support_ticket", ticketPatch[1], status);
+          await logAdmin(env, "update_support_ticket", "support_ticket", ticketPatch[1], status, actor);
           if (ticket && ticket.requester_id && ["customer", "provider"].includes(ticket.requester_type)) {
             await notify(env, ticket.requester_type, ticket.requester_id, "support_reply", "ردّينا على تذكرة الدعم", ticket.subject);
           }
@@ -841,31 +1255,36 @@ export default {
           return json({ ok: true }, 200, origin);
         }
         if (request.method === "GET" && path === "/api/admin/export") {
-          const tables = ["customers", "providers", "requests", "request_invitations", "quotes", "ratings", "settings", "admin_actions",
+          requireOwner(actor);
+          const tables = ["customers", "providers", "requests", "request_invitations", "quotes", "ratings", "settings", "admin_accounts", "admin_actions",
             "notifications", "app_events", "error_events", "invoices", "support_tickets"];
-          const backup = { exportedAt: new Date().toISOString(), service: "masnaek-plus", tables: {} };
+          const backup = { exportedAt: new Date().toISOString(), service: "masnaek-plus", tables: {}, truncatedTables: [] };
           for (const table of tables) {
             try {
-              const rows = await env.DB.prepare(`SELECT * FROM ${table} LIMIT 5000`).all();
-              backup.tables[table] = (rows.results || []).map((row) => {
+              const rows = await env.DB.prepare(`SELECT * FROM ${table} LIMIT 5001`).all();
+              if ((rows.results || []).length > 5000) backup.truncatedTables.push(table);
+              backup.tables[table] = (rows.results || []).slice(0, 5000).map((row) => {
                 const copy = { ...row };
                 delete copy.token_hash; delete copy.password_hash; delete copy.password_salt;
                 return copy;
               });
             } catch { backup.tables[table] = []; }
           }
-          await logAdmin(env, "export_backup", "backup", "", backup.exportedAt);
+          await logAdmin(env, "export_backup", "backup", "", backup.exportedAt, actor);
           return json({ ok: true, backup }, 200, origin);
         }
         const reinvite = path.match(/^\/api\/admin\/requests\/([^/]+)\/invite$/);
         if (request.method === "POST" && reinvite) {
-          const row = await env.DB.prepare("SELECT id,category FROM requests WHERE id=? AND chosen_quote_id IS NULL").bind(reinvite[1]).first();
+          requireAdminPermission(actor, "requests");
+          const row = await env.DB.prepare("SELECT id,code,category,is_demo FROM requests WHERE id=? AND chosen_quote_id IS NULL AND status='بانتظار العروض'").bind(reinvite[1]).first();
           if (!row) throw new HttpError(404, "الطلب مو موجود أو مغلق");
           const invitedIds = await inviteProviders(env, row);
-          await logAdmin(env, "invite_providers", "request", row.id, String(invitedIds.length));
+          for (const pid of invitedIds) await notify(env, "provider", pid, "new_request", "وصلك طلب جديد للتسعير الأعمى", `${row.code} — ${row.category}`, row.id);
+          await logAdmin(env, "invite_providers", "request", row.id, String(invitedIds.length), actor);
           return json({ ok: true, invited: invitedIds.length }, 200, origin);
         }
         if (request.method === "POST" && path === "/api/admin/demo/seed") {
+          requireOwner(actor);
           const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM providers WHERE is_demo=1").first();
           if (existing?.n) return json({ ok: true, alreadySeeded: true }, 200, origin);
           const customerId = crypto.randomUUID();
@@ -891,16 +1310,19 @@ export default {
             env.DB.prepare("INSERT INTO quotes(id,request_id,provider_id,price,duration,warranty,is_demo) VALUES (?,?,?,?,?,?,1)")
               .bind(crypto.randomUUID(), requestId, ids[5], 2100, "5 أيام", "سنتان"),
           ]);
-          await logAdmin(env, "seed_demo", "demo", requestId);
+          await logAdmin(env, "seed_demo", "demo", requestId, "", actor);
           return json({ ok: true, seeded: true }, 201, origin);
         }
         if (request.method === "DELETE" && path === "/api/admin/demo") {
+          requireOwner(actor);
+          await env.DB.prepare(`UPDATE requests SET chosen_quote_id=NULL,status='بانتظار العروض',updated_at=datetime('now')
+            WHERE is_demo=0 AND chosen_quote_id IN (SELECT id FROM quotes WHERE is_demo=1)`).run();
           await env.DB.batch([
             env.DB.prepare("DELETE FROM requests WHERE is_demo=1"),
             env.DB.prepare("DELETE FROM providers WHERE is_demo=1"),
             env.DB.prepare("DELETE FROM customers WHERE is_demo=1"),
           ]);
-          await logAdmin(env, "delete_demo", "demo", "");
+          await logAdmin(env, "delete_demo", "demo", "", "", actor);
           return json({ ok: true }, 200, origin);
         }
       }

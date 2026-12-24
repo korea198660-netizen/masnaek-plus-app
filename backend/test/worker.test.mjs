@@ -19,6 +19,9 @@ const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0002_admin_accounts.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0003_notifications_verification_billing_support.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0004_admin_roles_permissions.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0005_rate_limits_indexes.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0006_provider_activation_integrity.sql", import.meta.url), "utf8"));
 
 class Statement {
   constructor(sql) { this.sql = sql; this.values = []; }
@@ -91,15 +94,18 @@ sqlite.prepare("UPDATE admin_sessions SET expires_at=datetime('now','-1 minute')
 r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
 assert.equal(r.status, 401);
 
+r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin@example.com", password: "new correct horse battery" }) });
+assert.equal(r.status, 200); assert.equal(r.data.account.role, "owner"); adminSession = r.data.sessionToken;
+const ownerId = r.data.account.id;
 r = await call("/api/providers", { method: "POST", body: JSON.stringify({ name: "ورشة اختبار", category: "حديد", phone: "0501111111", district: "الرياض", crNumber: "1010000000", portfolioUrl: "https://example.com/work", serviceAreas: "شمال الرياض" }) });
 assert.equal(r.data.provider.verificationStatus, "بانتظار التوثيق");
 assert.equal(r.status, 201);
 const provider = r.data.provider, providerToken = r.data.token;
 
-r = await call(`/api/admin/providers/${provider.id}/approval`, { method: "PATCH", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ approved: true }) });
+r = await call(`/api/admin/providers/${provider.id}/approval`, { method: "PATCH", headers: { "x-admin-session": adminSession }, body: JSON.stringify({ approved: true }) });
 assert.equal(r.status, 200);
 
-r = await call(`/api/admin/providers/${provider.id}/verification`, { method: "PATCH", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ status: "موثق" }) });
+r = await call(`/api/admin/providers/${provider.id}/verification`, { method: "PATCH", headers: { "x-admin-session": adminSession }, body: JSON.stringify({ status: "موثق" }) });
 assert.equal(r.status, 200);
 
 r = await call("/api/customers", { method: "POST", body: JSON.stringify({ name: "عميل اختبار", phone: "0502222222" }) });
@@ -139,25 +145,28 @@ assert.equal(r.data.customerRequests[0].quotes[0].portfolioUrl, "https://example
 r = await call("/api/bootstrap", { headers: { "x-provider-token": providerToken } });
 assert.ok(r.data.providerNotifications.some((n) => n.eventType === "quote_chosen"));
 
-r = await call(`/api/requests/${requestId}/rating`, { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: JSON.stringify({ stars: 5 }) });
+r = await call(`/api/requests/${requestId}/rating`, { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: JSON.stringify({ stars: 5, completed: true }) });
 assert.equal(r.status, 200);
 
 // فواتير وعمولة ودعم ولوحة أرقام ونسخة احتياطية
-r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ paymentLink: "https://pay.example/masnaek" }) });
+r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession }, body: JSON.stringify({ paymentLink: "https://pay.example/masnaek" }) });
 assert.equal(r.status, 200); assert.equal(r.data.paymentLink, "https://pay.example/masnaek");
-r = await call("/api/admin/invoices", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN },
+r = await call("/api/admin/invoices", { method: "POST", headers: { "x-admin-session": adminSession },
   body: JSON.stringify({ providerId: provider.id, requestId, kind: "commission", amount: 90, paymentMethod: "payment_link" }) });
-assert.equal(r.status, 201); const invoiceId = r.data.invoice.id;
+assert.equal(r.status, 409); // عمولة تلقائية 5% من 1800 عند الإكمال، لا تكرار يدوي
 r = await call("/api/bootstrap", { headers: { "x-provider-token": providerToken } });
 assert.equal(r.data.providerInvoices.length, 1);
-assert.equal(r.data.providerInvoices[0].paymentUrl, "https://pay.example/masnaek");
-assert.equal(r.data.providerInvoices[0].currency, "");
-r = await call(`/api/admin/invoices/${invoiceId}`, { method: "PATCH", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ status: "مدفوعة" }) });
+assert.equal(r.data.providerInvoices[0].amount, 90);
+assert.equal(r.data.providerInvoices[0].currency, "SAR");
+assert.equal(r.data.providerChosenRequests.length, 1);
+assert.equal(r.data.providerChosenRequests[0].customerPhone, "0502222222");
+const invoiceId = r.data.providerInvoices[0].id;
+r = await call(`/api/admin/invoices/${invoiceId}`, { method: "PATCH", headers: { "x-admin-session": adminSession }, body: JSON.stringify({ status: "مدفوعة" }) });
 assert.equal(r.status, 200);
 r = await call("/api/support-tickets", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
   body: JSON.stringify({ subject: "استفسار", message: "متى توصل العروض؟" }) });
 assert.equal(r.status, 201); const ticketId = r.data.ticket.id;
-r = await call(`/api/admin/support-tickets/${ticketId}`, { method: "PATCH", headers: { "x-admin-token": env.ADMIN_TOKEN },
+r = await call(`/api/admin/support-tickets/${ticketId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
   body: JSON.stringify({ status: "تم الرد", adminReply: "توصلك إشعارات داخل التطبيق عند كل عرض." }) });
 assert.equal(r.status, 200);
 r = await call("/api/bootstrap", { headers: { authorization: `Bearer ${customerToken}` } });
@@ -165,13 +174,13 @@ assert.equal(r.data.supportTickets[0].status, "تم الرد");
 assert.ok(r.data.customerNotifications.some((n) => n.eventType === "support_reply"));
 r = await call("/api/notifications/read", { method: "POST", headers: { authorization: `Bearer ${customerToken}` }, body: "{}" });
 assert.equal(r.status, 200);
-r = await call("/api/admin/overview", { headers: { "x-admin-token": env.ADMIN_TOKEN } });
+r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
 assert.equal(r.status, 200);
 assert.equal(r.data.metrics.verified_providers, 1);
 assert.equal(r.data.metrics.commission_paid, 90);
 assert.equal(r.data.metrics.conversion, 100);
 assert.ok(r.data.events.length > 0);
-r = await call("/api/admin/export", { headers: { "x-admin-token": env.ADMIN_TOKEN } });
+r = await call("/api/admin/export", { headers: { "x-admin-session": adminSession } });
 assert.equal(r.status, 200);
 assert.equal(JSON.stringify(r.data.backup).includes("token_hash"), false);
 assert.ok(r.data.backup.tables.invoices.length >= 1);
@@ -256,11 +265,123 @@ assert.ok(r.data.backup.tables.invoices.length >= 1);
   assert.equal(JSON.stringify(r.data).includes("0510000000"), false);
 }
 
-r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ maxProviders: 12 }) });
+
+// تعدد الأدمن وحماية المالك: المالك يضيف، الإضافي بصلاحياته فقط، ولا حذف للتطبيق/المالك/البيانات
+{
+  r = await call("/api/admin/accounts", { headers: { "x-admin-session": adminSession } });
+  assert.equal(r.status, 200); assert.equal(r.data.accounts.length, 1); assert.equal(r.data.accounts[0].role, "owner");
+  r = await call("/api/admin/accounts", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ username: "Helper@Example.com", password: "temporary helper password", permissions: ["support"] }) });
+  assert.equal(r.status, 201); assert.equal(r.data.account.role, "admin");
+  assert.deepEqual(r.data.account.permissions, ["support"]); assert.equal(r.data.account.mustChangePassword, true);
+  const helperId = r.data.account.id;
+  r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "helper@example.com", password: "temporary helper password" }) });
+  assert.equal(r.status, 200); assert.equal(r.data.mustChangePassword, true);
+  let helperSession = r.data.sessionToken;
+  // كلمة السر المؤقتة لا تفتح اللوحة قبل تغييرها
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": helperSession } });
+  assert.equal(r.status, 403);
+  r = await call("/api/admin/change-password", { method: "POST", headers: { "x-admin-session": helperSession },
+    body: JSON.stringify({ currentPassword: "temporary helper password", newPassword: "helper own strong password" }) });
+  assert.equal(r.status, 200);
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": helperSession } });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.providers.length, 0); assert.equal(r.data.requests.length, 0);
+  assert.equal(r.data.invoices.length, 0); assert.ok(r.data.tickets.length >= 1);
+  assert.equal(r.data.paymentLink, "");
+  // ممنوع من إدارة الحسابات وحذف/إيقاف/تخفيض المالك وحذف نفسه والتطبيق والبيانات والنسخ الاحتياطي والتجريبي
+  for (const attempt of [
+    ["/api/admin/accounts", { method: "POST", body: JSON.stringify({ username: "x@example.com", password: "another strong password", permissions: [] }) }],
+    [`/api/admin/accounts/${ownerId}`, { method: "DELETE" }],
+    [`/api/admin/accounts/${ownerId}`, { method: "PATCH", body: JSON.stringify({ active: false, permissions: [] }) }],
+    [`/api/admin/accounts/${ownerId}/reset-password`, { method: "POST", body: JSON.stringify({ password: "attacker strong password" }) }],
+    [`/api/admin/accounts/${helperId}`, { method: "DELETE" }],
+    ["/api/admin/app", { method: "DELETE" }],
+    ["/api/admin/database", { method: "DELETE" }],
+    ["/api/admin/data", { method: "DELETE" }],
+    ["/api/admin/export", {}],
+    ["/api/admin/demo", { method: "DELETE" }],
+    ["/api/admin/demo/seed", { method: "POST", body: "{}" }],
+    ["/api/admin/settings", { method: "PUT", body: JSON.stringify({ paymentLink: "https://evil.example" }) }],
+    [`/api/admin/providers/${provider.id}/approval`, { method: "PATCH", body: JSON.stringify({ approved: false }) }],
+  ]) {
+    r = await call(attempt[0], { ...attempt[1], headers: { "x-admin-session": helperSession } });
+    assert.equal(r.status, 403, attempt[0]);
+  }
+  // حتى المالك لا يحذف نفسه/آخر مالك من إدارة الحسابات، وقاعدة البيانات تمنع الحذف المباشر
+  r = await call(`/api/admin/accounts/${ownerId}`, { method: "DELETE", headers: { "x-admin-session": adminSession } });
+  assert.equal(r.status, 403);
+  assert.throws(() => sqlite.prepare("DELETE FROM admin_accounts WHERE id=?").run(ownerId), /owner/);
+  assert.throws(() => sqlite.prepare("UPDATE admin_accounts SET active=0 WHERE id=?").run(ownerId), /owner/);
+  assert.throws(() => sqlite.prepare("UPDATE admin_accounts SET role='admin' WHERE id=?").run(ownerId), /owner/);
+  // المالك يغيّر الصلاحية ثم يوقف الإضافي فيفقد جلسته ودخوله
+  r = await call(`/api/admin/accounts/${helperId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ permissions: ["support", "requests"] }) });
+  assert.equal(r.status, 200); assert.deepEqual(r.data.account.permissions, ["support", "requests"]);
+  r = await call(`/api/admin/accounts/${helperId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ active: false }) });
+  assert.equal(r.status, 200); assert.equal(r.data.account.active, false);
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": helperSession } });
+  assert.equal(r.status, 401);
+  r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "helper@example.com", password: "helper own strong password" }) });
+  assert.equal(r.status, 401);
+  // إعادة تعيين من المالك + تفعيل، ثم حذف الإضافي فقط
+  r = await call(`/api/admin/accounts/${helperId}/reset-password`, { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ password: "reset helper password" }) });
+  assert.equal(r.status, 200);
+  r = await call(`/api/admin/accounts/${helperId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ active: true }) });
+  assert.equal(r.status, 200);
+  r = await call(`/api/admin/accounts/${helperId}`, { method: "DELETE", headers: { "x-admin-session": adminSession } });
+  assert.equal(r.status, 200);
+  r = await call("/api/admin/accounts", { headers: { "x-admin-session": adminSession } });
+  assert.equal(r.data.accounts.length, 1);
+  assert.ok(r.data.audit.some((a) => a.action === "create_admin_account" && a.actor_username === "admin@example.com"));
+  assert.ok(r.data.audit.some((a) => a.action === "disable_admin_account" && a.actor_id === ownerId));
+  assert.ok(r.data.audit.some((a) => a.action === "delete_admin_account"));
+  assert.equal(JSON.stringify(r.data.audit).includes("temporary helper password"), false);
+  assert.equal(JSON.stringify(r.data.audit).includes("reset helper password"), false);
+}
+
+r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession }, body: JSON.stringify({ maxProviders: 12 }) });
 assert.equal(r.data.maxProviders, 12);
-r = await call("/api/admin/demo/seed", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: "{}" });
+r = await call("/api/admin/demo/seed", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
 assert.equal(r.status, 201);
-r = await call("/api/admin/demo", { method: "DELETE", headers: { "x-admin-token": env.ADMIN_TOKEN } });
+r = await call("/api/admin/demo", { method: "DELETE", headers: { "x-admin-session": adminSession } });
 assert.equal(r.status, 200);
+
+
+
+// تفعيل مزود مستورد برمز من الإدارة، ولا دعوة قبل التفعيل
+{
+  const importedId = sqlite.prepare("SELECT id,phone,category FROM providers WHERE account_activated=0 LIMIT 1").get();
+  assert.ok(importedId);
+  r = await call(`/api/admin/providers/${importedId.id}/activation-code`, { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.status, 200); assert.ok(r.data.code);
+  r = await call("/api/providers/claim", { method: "POST", body: JSON.stringify({ phone: importedId.phone, category: importedId.category, code: "WRONGCODE" }) });
+  assert.equal(r.status, 401);
+  const claimCode = sqlite.prepare("SELECT activation_code_hash FROM providers WHERE id=?").get(importedId.id).activation_code_hash;
+  assert.ok(claimCode && !claimCode.includes("WRONG"));
+  // نعيد الإصدار لأننا لا نحتفظ بالرمز الصحيح في متغير بعد محاولة خاطئة مقصودة
+  r = await call(`/api/admin/providers/${importedId.id}/activation-code`, { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  const code = r.data.code;
+  r = await call("/api/providers/claim", { method: "POST", body: JSON.stringify({ phone: importedId.phone, category: importedId.category, code }) });
+  assert.equal(r.status, 200); assert.ok(r.data.token);
+  assert.equal(sqlite.prepare("SELECT account_activated FROM providers WHERE id=?").get(importedId.id).account_activated, 1);
+}
+
+// إصلاحات خبير: أصل غير مصرح، جوال، رمز مستورد متوقع، وحد الدعوات
+{
+  r = await call("/api/customers", { method: "POST", headers: { origin: "https://evil.example" },
+    body: JSON.stringify({ name: "مهاجم", phone: "0503333333" }) });
+  assert.equal(r.status, 403);
+  r = await call("/api/customers", { method: "POST", body: JSON.stringify({ name: "رقم غلط", phone: "123" }) });
+  assert.equal(r.status, 400);
+  r = await call("/api/bootstrap", { headers: { "x-provider-token": "masnaek-import-token-v1|test|0510000000" } });
+  assert.equal(r.status, 200); assert.equal(r.data.invalidProviderSession, true); assert.equal(r.data.provider, null);
+  // إعادة الدعوة لا تتجاوز حد 6 حتى لو تغير الحد ثم رجع
+  const inviteCount = sqlite.prepare("SELECT COUNT(*) AS n FROM request_invitations WHERE request_id=?").get(requestId).n;
+  assert.ok(inviteCount <= 6);
+}
 
 console.log("worker integration test passed");
