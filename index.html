@@ -27,7 +27,7 @@
 <meta name="twitter:image:alt" content="شعار مصنعك بلس">
 <meta name="robots" content="index,follow">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"مصنعك بلس","applicationCategory":"BusinessApplication","operatingSystem":"Web","url":"https://korea198660-netizen.github.io/masnaek-plus-app/","inLanguage":["ar","en"],"telephone":"+966507732879","email":"info@masnaekplus.com","areaServed":"Riyadh"}</script>
-<link rel="manifest" href="manifest.webmanifest?v=11">
+<link rel="manifest" href="manifest.webmanifest?v=12">
 <script>
 /* التقط حدث التثبيت مبكراً؛ كروم قد يطلقه قبل اكتمال تحميل جسم الصفحة. */
 window.__masnaekDeferredInstallPrompt=null;
@@ -48,7 +48,7 @@ if("serviceWorker" in navigator){
   navigator.serviceWorker.addEventListener("controllerchange",function(){
     if(hadController&&!swReloaded){swReloaded=true;location.reload()}
   });
-  navigator.serviceWorker.register("sw.js?v=21",{scope:"./",updateViaCache:"none"})
+  navigator.serviceWorker.register("sw.js?v=22",{scope:"./",updateViaCache:"none"})
     .then(function(reg){return reg.update()}).catch(function(){});
 }
 </script>
@@ -196,7 +196,8 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <h3 id="installHelpTitle">حمّل «مصنعك بلس» على جهازك</h3>
       <p class="muted install-note" id="installHelpNote">التحميل الحين من المتصفح مباشرة، وبيظهر عندك باسم «مصنعك بلس» وبالشعار. ما فيه نسخة متجر للحين.</p>
       <div id="installSteps"></div>
-      <div class="row"><button class="btn green" id="installNowBtn" type="button" hidden>ثبّت التطبيق الحين</button><button class="btn ghost" id="installHelpClose" type="button">سكّر الشرح</button></div>
+      <div class="row"><button class="btn green" id="installNowBtn" type="button" hidden>ثبّت التطبيق الحين</button><a class="btn green" id="openSafariBtn" href="x-safari-https://korea198660-netizen.github.io/masnaek-plus-app/" hidden>افتح في سفاري</a><button class="btn ghost" id="copyAppLinkBtn" type="button" hidden>انسخ رابط التطبيق</button><button class="btn ghost" id="installHelpClose" type="button">سكّر الشرح</button></div>
+      <p class="muted" id="copyAppLinkStatus" role="status" aria-live="polite"></p>
     </div>
     <div id="homeAds" aria-label="إعلانات"></div>
     <div class="card hidden" id="customerAccountBar"><b>حسابك كعميل</b><p class="muted" id="customerAccountText"></p><button class="btn ghost" id="customerLogout" type="button">سجّل خروج العميل من هالجهاز</button></div>
@@ -1742,7 +1743,7 @@ const EN={
 "فعّل البيانات التجريبية":"Enable demo data","احذف البيانات التجريبية":"Delete demo data","امسح بيانات هالجهاز":"Clear this device's data",
 "تواصل معنا":"Contact us","الجوال:":"Mobile:","واتساب:":"WhatsApp:","البريد:":"Email:","الموقع:":"Website:","إنستجرام:":"Instagram:",
 "سياسة الخصوصية":"Privacy policy","الشروط والأحكام":"Terms & conditions","حذف الحساب والبيانات":"Delete account & data",
-"ثبّت التطبيق على جوالك":"Install the app on your phone","حمّل التطبيق":"Download the app","حمّل «مصنعك بلس» على جهازك":"Download Masnaek Plus on your device","ثبّت التطبيق الحين":"Install the app now","سكّر الشرح":"Close instructions",
+"ثبّت التطبيق على جوالك":"Install the app on your phone","حمّل التطبيق":"Download the app","حمّل «مصنعك بلس» على جهازك":"Download Masnaek Plus on your device","ثبّت التطبيق الحين":"Install the app now","سكّر الشرح":"Close instructions","افتح في سفاري":"Open in Safari","انسخ رابط التطبيق":"Copy the app link",
 "العميل":"Customer","اطلب الحين":"Order now","مزود خدمة":"Provider","الإدارة":"Admin",
 "شف الحي على الخريطة":"View district on map","اكتب اسم حيّك":"Type the district name",
 "بانتظار العروض":"Waiting for quotes","تم اختيار مزود":"Provider chosen","مكتمل":"Completed","تجريبي":"Demo",
@@ -1824,19 +1825,34 @@ const installHelp=document.getElementById("installHelp");
 const installSteps=document.getElementById("installSteps");
 const installNowBtn=document.getElementById("installNowBtn");
 function isStandaloneApp(){return window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true}
-function installInstructions(){
+function installDevice(){
   const ua=navigator.userAgent||"";
   const isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
   const isAndroid=/Android/i.test(ua);
-  if(isStandaloneApp())return "<p class=\"muted\">التطبيق مثبّت عندك الحين وبيفتح باسم «مصنعك بلس». إذا ما لقيت الأيقونة، دور عليها في الشاشة الرئيسية أو قائمة التطبيقات.</p>";
-  const ios="<p class=\"muted\"><b>على آيفون أو آيباد من سفاري:</b></p><ol><li>افتح هالصفحة في متصفح سفاري.</li><li>اضغط زر <b>مشاركة</b> أسفل الشاشة.</li><li>اختر <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>تأكد أن الاسم «مصنعك بلس» واضغط <b>إضافة</b>.</li></ol>";
+  const inApp=/FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Messenger|Line\/|Twitter|Snapchat|TikTok|Telegram/i.test(ua);
+  const otherIOSBrowser=/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser/i.test(ua);
+  const isSafari=isIOS&&/Safari/i.test(ua)&&!otherIOSBrowser&&!inApp;
+  return {ua,isIOS,isAndroid,inApp,otherIOSBrowser,isSafari};
+}
+function installInstructions(){
+  const device=installDevice();
+  if(isStandaloneApp())return "<p class=\"muted\">التطبيق مثبّت عندك الحين وبيفتح باسم «مصنعك بلس». إذا ما لقيت الأيقونة، دور عليها في الشاشة الرئيسية.</p>";
+  const iosWarning=device.isSafari
+    ? "<p class=\"muted\"><b>أنت الحين في سفاري، تمام.</b> كمّل الخطوات تحت.</p>"
+    : "<p class=\"muted\" style=\"border:2px solid var(--accent);border-radius:12px;padding:10px\"><b>تنبيه مهم لآيفون:</b> لا تثبّت من داخل واتساب أو فيسبوك أو أي تطبيق. اضغط <b>افتح في سفاري</b> تحت، وإذا ما فتح انسخ الرابط والصقه في سفاري.</p>";
+  const ios=iosWarning+"<p class=\"muted\"><b>على آيفون أو آيباد:</b></p><ol><li>افتح الرابط في <b>سفاري</b>، مو داخل واتساب أو فيسبوك.</li><li>اضغط زر <b>مشاركة</b> أسفل الشاشة.</li><li>انزل واختر <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>تأكد أن الاسم «مصنعك بلس» واضغط <b>إضافة</b>.</li><li>ارجع للشاشة الرئيسية وافتح أيقونة «مصنعك بلس».</li></ol><p class=\"muted\">آيفون ما عنده زر تثبيت مباشر مثل أندرويد؛ التثبيت يكون من زر مشاركة في سفاري.</p>";
   const android="<p class=\"muted\"><b>على أندرويد:</b></p><ol><li>اضغط <b>ثبّت التطبيق الحين</b> إذا ظهر لك تحت.</li><li>إذا ما ظهر، افتح قائمة المتصفح ⋮.</li><li>اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>تأكد أن الاسم «مصنعك بلس» واضغط تثبيت أو إضافة.</li></ol>";
   const desktop="<p class=\"muted\"><b>على الكمبيوتر:</b></p><ol><li>اضغط <b>ثبّت التطبيق الحين</b> إذا ظهر لك تحت.</li><li>إذا ما ظهر، اضغط أيقونة التثبيت في شريط عنوان المتصفح، أو افتح قائمة المتصفح واختر <b>تثبيت مصنعك بلس</b>.</li><li>بيظهر التطبيق باسمه وشعاره وتقدر تفتحه من سطح المكتب أو قائمة التطبيقات.</li></ol><p class=\"muted\">ما فيه نسخة متجر للحين؛ التثبيت من المتصفح مباشرة.</p>";
-  return (isIOS?ios+android+desktop:isAndroid?android+ios+desktop:desktop+android+ios);
+  if(device.isIOS)return ios;
+  if(device.isAndroid)return android;
+  return desktop+android+ios;
 }
 function showInstallHelp(){
+  const device=installDevice();
   installSteps.innerHTML=installInstructions();
-  installNowBtn.hidden=!deferred||isStandaloneApp();
+  installNowBtn.hidden=device.isIOS||!deferred||isStandaloneApp();
+  document.getElementById("openSafariBtn").hidden=!device.isIOS||device.isSafari||isStandaloneApp();
+  document.getElementById("copyAppLinkBtn").hidden=!device.isIOS||isStandaloneApp();
   installHelp.classList.remove("hidden");
   installHelp.scrollIntoView({behavior:"smooth",block:"center"});
 }
@@ -1851,14 +1867,23 @@ async function runInstallPrompt(){
 }
 function syncDeferredInstallPrompt(){
   deferred=window.__masnaekDeferredInstallPrompt||deferred;
-  installNowBtn.hidden=!deferred||isStandaloneApp();
+  installNowBtn.hidden=installDevice().isIOS||!deferred||isStandaloneApp();
 }
 window.addEventListener("masnaek-install-ready",syncDeferredInstallPrompt);
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;window.__masnaekDeferredInstallPrompt=e;installNowBtn.hidden=false});
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;window.__masnaekDeferredInstallPrompt=e;installNowBtn.hidden=installDevice().isIOS});
 window.addEventListener("masnaek-app-installed",()=>{deferred=null;installNowBtn.hidden=true;installSteps.innerHTML="<p class=\"muted\"><b>تم تثبيت «مصنعك بلس».</b> افتحه من الأيقونة على الشاشة الرئيسية.</p>";installHelp.classList.remove("hidden")});
 window.addEventListener("appinstalled",()=>{deferred=null;window.__masnaekDeferredInstallPrompt=null;installNowBtn.hidden=true});
 ["heroInstallBtn","installBtn"].forEach(id=>document.getElementById(id).addEventListener("click",()=>{syncDeferredInstallPrompt();if(deferred)runInstallPrompt();else showInstallHelp()}));
 installNowBtn.addEventListener("click",runInstallPrompt);
+document.getElementById("copyAppLinkBtn").addEventListener("click",async()=>{
+  const url="https://korea198660-netizen.github.io/masnaek-plus-app/";
+  const status=document.getElementById("copyAppLinkStatus");
+  try{
+    if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(url);
+    else{const box=document.createElement("textarea");box.value=url;box.setAttribute("readonly","");box.style.position="fixed";box.style.opacity="0";document.body.appendChild(box);box.select();document.execCommand("copy");box.remove()}
+    status.textContent="تم نسخ الرابط. افتح سفاري والصقه في شريط العنوان.";
+  }catch(error){status.textContent="انسخ الرابط يدوياً: "+url}
+});
 document.getElementById("installHelpClose").addEventListener("click",()=>installHelp.classList.add("hidden"));
 syncDeferredInstallPrompt();
 if(isStandaloneApp()||window.__masnaekAppInstalled){document.getElementById("heroInstallBtn").textContent="التطبيق مثبّت عندك";document.getElementById("installBtn").textContent="التطبيق مثبّت عندك"}
