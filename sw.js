@@ -1,4 +1,4 @@
-const CACHE = "masnaek-plus-v8";
+const CACHE = "masnaek-plus-v9";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./config.js"];
 
 self.addEventListener("install", (event) => {
@@ -17,7 +17,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.pathname.endsWith("/config.js") || url.pathname.endsWith("/index.html") || url.pathname.endsWith("/")) {
+  if (url.pathname.endsWith("/config.js") || url.pathname.endsWith("/index.html") || url.pathname.endsWith("/") || url.pathname.endsWith("/manifest.webmanifest") || url.pathname.endsWith("/icon.svg") || url.pathname.includes("/icons/")) {
     event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
     return;
   }
