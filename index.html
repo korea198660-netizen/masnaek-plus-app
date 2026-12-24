@@ -154,7 +154,50 @@ footer a{color:var(--brand)}
 
   <!-- ===== الإدارة ===== -->
   <section id="view-admin" class="hidden">
-    <div class="card">
+    <div class="card" id="adminAuthCard">
+      <h2>حساب الإدارة</h2>
+      <p class="muted" id="adminAuthNote">سجّل الدخول باسم حساب الإدارة وكلمة السر. الجلسة تنتهي تلقائياً بعد 12 ساعة.</p>
+      <div id="adminLoginBox">
+        <label>اسم حساب الإدارة</label>
+        <input id="adminUsername" autocomplete="username" placeholder="admin" dir="ltr">
+        <label>كلمة سر الإدارة</label>
+        <input id="adminPassword" type="password" autocomplete="current-password" placeholder="كلمة السر">
+        <p></p>
+        <button class="btn block" id="adminLoginBtn" type="button">دخول الإدارة</button>
+        <p></p>
+        <button class="btn ghost block" id="adminShowSetup" type="button">إنشاء أول حساب إدارة</button>
+      </div>
+      <div id="adminSetupBox" class="hidden">
+        <p class="muted">إنشاء أول حساب يتم مرة واحدة فقط وبرمز إعداد الإدارة الذي يضعه صاحب الحساب بنفسه في Cloudflare. لا ترسل اسم الحساب أو كلمة السر أو رمز الإعداد في الشات.</p>
+        <label>اسم حساب الإدارة الجديد</label>
+        <input id="setupAdminUsername" autocomplete="username" placeholder="admin" dir="ltr">
+        <label>كلمة سر جديدة (12 حرفاً على الأقل)</label>
+        <input id="setupAdminPassword" type="password" autocomplete="new-password" placeholder="كلمة سر قوية">
+        <label>تأكيد كلمة السر</label>
+        <input id="setupAdminPassword2" type="password" autocomplete="new-password" placeholder="أعد كلمة السر">
+        <label>رمز إعداد الإدارة من Cloudflare</label>
+        <input id="setupAdminToken" type="password" autocomplete="off" placeholder="رمز الإعداد">
+        <p></p>
+        <button class="btn accent block" id="adminSetupBtn" type="button">إنشاء حساب الإدارة والدخول</button>
+        <p></p>
+        <button class="btn ghost block" id="adminHideSetup" type="button">رجوع لتسجيل الدخول</button>
+      </div>
+      <div id="adminAccountBox" class="hidden">
+        <p class="muted">مسجل الدخول باسم: <b id="adminCurrentUsername" dir="ltr"></b></p>
+        <div class="row">
+          <button class="btn ghost" id="adminLogoutBtn" type="button">تسجيل خروج الإدارة</button>
+        </div>
+        <label>كلمة السر الحالية</label>
+        <input id="adminCurrentPassword" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية">
+        <label>كلمة سر جديدة (12 حرفاً على الأقل)</label>
+        <input id="adminNewPassword" type="password" autocomplete="new-password" placeholder="كلمة سر جديدة">
+        <label>تأكيد كلمة السر الجديدة</label>
+        <input id="adminNewPassword2" type="password" autocomplete="new-password" placeholder="أعد كلمة السر الجديدة">
+        <p></p>
+        <button class="btn ghost block" id="adminChangePasswordBtn" type="button">تغيير كلمة سر الإدارة</button>
+      </div>
+    </div>
+    <div class="card admin-protected">
       <h2>لوحة الإدارة</h2>
       <div class="stats">
         <div class="stat"><b id="stReq">0</b>طلب</div>
@@ -165,18 +208,17 @@ footer a{color:var(--brand)}
       <select id="maxProviders"><option value="6">6 مزودين</option><option value="12">12 مزوداً</option></select>
       <p class="muted">كلما قلّ العدد زادت فرصة فوز كل مزود بالطلب.</p>
     </div>
-    <div class="card">
+    <div class="card admin-protected">
       <h2>اعتماد المزودين</h2>
       <div id="adminProviders"></div>
     </div>
-    <div class="card">
+    <div class="card admin-protected">
       <h2>كل الطلبات</h2>
       <div id="adminRequests"></div>
     </div>
-    <div class="card">
+    <div class="card admin-protected">
       <h2>البيانات التجريبية</h2>
       <p class="muted" id="adminDbNote">البيانات التجريبية موسومة بوضوح ويمكن حذفها بضغطة.</p>
-      <label>رمز الإدارة</label><div class="row"><input id="adminToken" type="password" autocomplete="current-password" placeholder="رمز الإدارة السري"><button class="btn ghost" id="saveAdminToken">دخول الإدارة</button></div>
       <div class="row">
         <button class="btn ghost" id="seedDemo">تفعيل بيانات تجريبية</button>
         <button class="btn danger" id="clearDemo">حذف البيانات التجريبية</button>
@@ -222,12 +264,14 @@ const API_BASE=String(window.MASNAEK_API_BASE||"").replace(/\/$/,"");
 const API_MODE=!!API_BASE;
 let customerToken=localStorage.getItem("masnaek-customer-token")||"";
 let providerToken=localStorage.getItem("masnaek-provider-token")||"";
-let adminToken=sessionStorage.getItem("masnaek-admin-token")||"";
+let adminSession=sessionStorage.getItem("masnaek-admin-session")||"";
+let adminUsername=sessionStorage.getItem("masnaek-admin-username")||"";
+let adminSetupRequired=false;
 async function api(path,options={}){
   const headers={"content-type":"application/json",...(options.headers||{})};
   if(customerToken)headers.authorization="Bearer "+customerToken;
   if(providerToken)headers["x-provider-token"]=providerToken;
-  if(adminToken)headers["x-admin-token"]=adminToken;
+  if(adminSession)headers["x-admin-session"]=adminSession;
   const res=await fetch(API_BASE+path,{...options,headers});
   const data=await res.json().catch(()=>({}));
   if(!res.ok)throw new Error(data.error||"تعذر الاتصال بقاعدة البيانات");
@@ -243,11 +287,22 @@ async function refreshRemote(){
     (data.customerRequests||[]).forEach(r=>(r.quotes||[]).forEach(q=>db.quotes.push({id:q.id,reqId:r.id,providerId:"hidden",price:q.price,days:q.duration,warranty:q.warranty,demo:q.demo,providerName:q.providerName,providerPhone:q.providerPhone})));
     db.openRequests=(data.providerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,myQuote:r.myQuote}));
     db.providers=data.provider?[{id:data.provider.id,name:data.provider.name,cat:data.provider.category,phone:data.provider.phone,district:data.provider.district,approved:!!data.provider.approved,demo:!!data.provider.is_demo}]:[];
-    if(adminToken){
-      const admin=await api("/api/admin/overview");
-      db.adminCounts=admin.counts;db.adminProviders=admin.providers.map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo}));
-      db.adminRequests=admin.requests.map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount}));
-      db.settings.maxProviders=admin.maxProviders;
+    try{
+      const auth=await api("/api/admin/auth/status");
+      adminSetupRequired=!!auth.setupRequired;
+      if(auth.authenticated&&auth.username){adminUsername=auth.username;sessionStorage.setItem("masnaek-admin-username",adminUsername)}
+      else if(adminSession){adminSession="";adminUsername="";sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username")}
+    }catch(e){adminSetupRequired=false}
+    if(adminSession){
+      try{
+        const admin=await api("/api/admin/overview");
+        db.adminCounts=admin.counts;db.adminProviders=admin.providers.map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo}));
+        db.adminRequests=admin.requests.map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount}));
+        db.settings.maxProviders=admin.maxProviders;
+      }catch(e){
+        adminSession="";adminUsername="";sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username");
+        db.adminCounts=null;db.adminProviders=[];db.adminRequests=[];
+      }
     }else{db.adminCounts=null;db.adminProviders=[];db.adminRequests=[]}
     document.getElementById("dbStatus").textContent="قاعدة البيانات المشتركة متصلة";
     document.getElementById("adminDbNote").textContent="الطلبات والعروض محفوظة في قاعدة بيانات مشتركة وتصل بين الأجهزة. البيانات التجريبية موسومة ويمكن حذفها من الإدارة.";
@@ -396,14 +451,65 @@ document.getElementById("clearDemo").addEventListener("click",async()=>{
 });
 document.getElementById("clearAll").addEventListener("click",()=>{
   if(!confirm(API_MODE?"تسجيل خروج هذا الجهاز ومسح جلسته المحلية؟ لن تُحذف بيانات قاعدة البيانات.":"مسح كل بيانات هذا الجهاز؟"))return;
-  customerToken="";providerToken="";adminToken="";
-  localStorage.removeItem("masnaek-customer-token");localStorage.removeItem("masnaek-provider-token");sessionStorage.removeItem("masnaek-admin-token");
+  customerToken="";providerToken="";adminSession="";adminUsername="";
+  localStorage.removeItem("masnaek-customer-token");localStorage.removeItem("masnaek-provider-token");sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username");sessionStorage.removeItem("masnaek-admin-token");
   db=fresh();save();toast("تم مسح جلسة هذا الجهاز");refreshRemote();
 });
-document.getElementById("saveAdminToken").addEventListener("click",async()=>{
-  adminToken=document.getElementById("adminToken").value.trim();
-  if(adminToken)sessionStorage.setItem("masnaek-admin-token",adminToken);
-  await refreshRemote();
+function setAdminSession(token,username){
+  adminSession=token||"";adminUsername=username||"";
+  if(adminSession){sessionStorage.setItem("masnaek-admin-session",adminSession);sessionStorage.setItem("masnaek-admin-username",adminUsername)}
+  else{sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username")}
+}
+document.getElementById("adminShowSetup").addEventListener("click",()=>{
+  document.getElementById("adminLoginBox").classList.add("hidden");
+  document.getElementById("adminSetupBox").classList.remove("hidden");
+});
+document.getElementById("adminHideSetup").addEventListener("click",()=>{
+  document.getElementById("adminSetupBox").classList.add("hidden");
+  document.getElementById("adminLoginBox").classList.remove("hidden");
+});
+document.getElementById("adminLoginBtn").addEventListener("click",async()=>{
+  if(!API_MODE){toast("حساب الإدارة يحتاج قاعدة البيانات المشتركة");return}
+  const username=document.getElementById("adminUsername").value.trim();
+  const password=document.getElementById("adminPassword").value;
+  if(!username||!password){toast("اكتب اسم حساب الإدارة وكلمة السر");return}
+  try{
+    const data=await api("/api/admin/login",{method:"POST",body:JSON.stringify({username,password})});
+    document.getElementById("adminPassword").value="";
+    setAdminSession(data.sessionToken,data.username);
+    toast("تم دخول الإدارة");await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+document.getElementById("adminSetupBtn").addEventListener("click",async()=>{
+  if(!API_MODE){toast("حساب الإدارة يحتاج قاعدة البيانات المشتركة");return}
+  const username=document.getElementById("setupAdminUsername").value.trim();
+  const password=document.getElementById("setupAdminPassword").value;
+  const password2=document.getElementById("setupAdminPassword2").value;
+  const setupToken=document.getElementById("setupAdminToken").value.trim();
+  if(password!==password2){toast("كلمتا السر غير متطابقتين");return}
+  if(!username||!password||!setupToken){toast("اكتب اسم الحساب وكلمة السر ورمز الإعداد");return}
+  try{
+    const data=await api("/api/admin/setup",{method:"POST",headers:{"x-admin-token":setupToken},body:JSON.stringify({username,password})});
+    document.getElementById("setupAdminPassword").value="";document.getElementById("setupAdminPassword2").value="";document.getElementById("setupAdminToken").value="";
+    setAdminSession(data.sessionToken,data.username);
+    toast("تم إنشاء حساب الإدارة والدخول");await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+document.getElementById("adminLogoutBtn").addEventListener("click",async()=>{
+  try{if(API_MODE&&adminSession)await api("/api/admin/logout",{method:"POST",body:"{}"})}catch(e){}
+  setAdminSession("","");db.adminCounts=null;db.adminProviders=[];db.adminRequests=[];
+  toast("تم تسجيل خروج الإدارة");await refreshRemote();
+});
+document.getElementById("adminChangePasswordBtn").addEventListener("click",async()=>{
+  const currentPassword=document.getElementById("adminCurrentPassword").value;
+  const newPassword=document.getElementById("adminNewPassword").value;
+  const newPassword2=document.getElementById("adminNewPassword2").value;
+  if(newPassword!==newPassword2){toast("كلمتا السر الجديدتان غير متطابقتين");return}
+  try{
+    await api("/api/admin/change-password",{method:"POST",body:JSON.stringify({currentPassword,newPassword})});
+    document.getElementById("adminCurrentPassword").value="";document.getElementById("adminNewPassword").value="";document.getElementById("adminNewPassword2").value="";
+    toast("تم تغيير كلمة سر الإدارة");
+  }catch(e){toast(e.message)}
 });
 document.getElementById("maxProviders").addEventListener("change",async e=>{
   const value=parseInt(e.target.value,10);
@@ -467,14 +573,25 @@ function render(){
     adminProviders.length?adminProviders.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span>'+
       (p.demo?' <span class="tag demo">تجريبي</span>':"")+'<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+'</div></div>'+
       '<button class="btn small '+(p.approved?"ghost":"green")+'" onclick="approveProvider(\''+p.id+'\','+(!p.approved)+')">'+(p.approved?"إيقاف":"اعتماد")+'</button></div>').join("")
-                       :'<p class="muted">'+(API_MODE&&!adminToken?'ادخل رمز الإدارة لعرض المزودين واعتمادهم.':'لا يوجد مزودون بعد.')+'</p>';
+                       :'<p class="muted">'+(API_MODE&&!adminSession?'سجّل دخول الإدارة لعرض المزودين واعتمادهم.':'لا يوجد مزودون بعد.')+'</p>';
   const adminRequests=API_MODE?(db.adminRequests||[]):db.requests;
   document.getElementById("adminRequests").innerHTML=
-    adminRequests.length?adminRequests.map(r=>reqCard(r,false)).join(""):'<p class="muted">'+(API_MODE&&!adminToken?'ادخل رمز الإدارة لعرض كل الطلبات.':'لا توجد طلبات بعد.')+'</p>';
+    adminRequests.length?adminRequests.map(r=>reqCard(r,false)).join(""):'<p class="muted">'+(API_MODE&&!adminSession?'سجّل دخول الإدارة لعرض كل الطلبات.':'لا توجد طلبات بعد.')+'</p>';
   document.getElementById("stReq").textContent=API_MODE&&db.adminCounts?db.adminCounts.requests:db.requests.length;
   document.getElementById("stProv").textContent=API_MODE&&db.adminCounts?db.adminCounts.providers:db.providers.length;
   document.getElementById("stQuotes").textContent=API_MODE&&db.adminCounts?db.adminCounts.quotes:db.quotes.length;
   document.getElementById("maxProviders").value=String(db.settings.maxProviders);
+  const adminLoggedIn=!API_MODE||!!adminSession;
+  document.querySelectorAll(".admin-protected").forEach(el=>el.classList.toggle("hidden",!adminLoggedIn));
+  document.getElementById("adminLoginBox").classList.toggle("hidden",!!adminSession);
+  document.getElementById("adminAccountBox").classList.toggle("hidden",!adminSession);
+  if(adminSession)document.getElementById("adminSetupBox").classList.add("hidden");
+  document.getElementById("adminCurrentUsername").textContent=adminUsername||"";
+  document.getElementById("adminAuthNote").textContent=!API_MODE
+    ?"وضع تجربة محلي على هذا الجهاز فقط. حساب الإدارة الحقيقي يعمل مع قاعدة البيانات المشتركة."
+    :(adminSession?"أنت مسجل الدخول إلى الإدارة. الجلسة تنتهي تلقائياً بعد 12 ساعة."
+      :(adminSetupRequired?"لا يوجد حساب إدارة بعد. أنشئ أول حساب مرة واحدة برمز إعداد الإدارة من Cloudflare."
+        :"سجّل الدخول باسم حساب الإدارة وكلمة السر. الجلسة تنتهي تلقائياً بعد 12 ساعة."));
   applyTranslations();
 }
 
@@ -580,7 +697,16 @@ const EN={
 "كلما قلّ العدد زادت فرصة فوز كل مزود بالطلب.":"Fewer providers means a better win chance for each provider.",
 "اعتماد المزودين":"Provider approvals","كل الطلبات":"All requests","البيانات التجريبية":"Demo data",
 "البيانات التجريبية موسومة بوضوح ويمكن حذفها بضغطة.":"Demo data is clearly marked and can be deleted in one tap.",
-"رمز الإدارة":"Admin code","دخول الإدارة":"Admin sign in",
+"حساب الإدارة":"Admin account","سجّل الدخول باسم حساب الإدارة وكلمة السر. الجلسة تنتهي تلقائياً بعد 12 ساعة.":"Sign in with the admin account name and password. The session expires automatically after 12 hours.",
+"اسم حساب الإدارة":"Admin account name","كلمة سر الإدارة":"Admin password","دخول الإدارة":"Admin sign in","إنشاء أول حساب إدارة":"Create the first admin account",
+"إنشاء أول حساب يتم مرة واحدة فقط وبرمز إعداد الإدارة الذي يضعه صاحب الحساب بنفسه في Cloudflare. لا ترسل اسم الحساب أو كلمة السر أو رمز الإعداد في الشات.":"The first account is created once only, using the admin setup code the account owner sets personally in Cloudflare. Never send the account name, password or setup code in chat.",
+"اسم حساب الإدارة الجديد":"New admin account name","كلمة سر جديدة (12 حرفاً على الأقل)":"New password (at least 12 characters)","تأكيد كلمة السر":"Confirm password",
+"رمز إعداد الإدارة من Cloudflare":"Admin setup code from Cloudflare","إنشاء حساب الإدارة والدخول":"Create admin account and sign in","رجوع لتسجيل الدخول":"Back to sign in",
+"مسجل الدخول باسم:":"Signed in as:","تسجيل خروج الإدارة":"Sign out of admin","كلمة السر الحالية":"Current password",
+"تأكيد كلمة السر الجديدة":"Confirm new password","تغيير كلمة سر الإدارة":"Change admin password",
+"وضع تجربة محلي على هذا الجهاز فقط. حساب الإدارة الحقيقي يعمل مع قاعدة البيانات المشتركة.":"Local trial mode on this device only. The real admin account works with the shared database.",
+"أنت مسجل الدخول إلى الإدارة. الجلسة تنتهي تلقائياً بعد 12 ساعة.":"You are signed in to admin. The session expires automatically after 12 hours.",
+"لا يوجد حساب إدارة بعد. أنشئ أول حساب مرة واحدة برمز إعداد الإدارة من Cloudflare.":"No admin account exists yet. Create the first account once with the admin setup code from Cloudflare.",
 "تفعيل بيانات تجريبية":"Enable demo data","حذف البيانات التجريبية":"Delete demo data","مسح كل بيانات هذا الجهاز":"Clear this device's data",
 "تواصل معنا":"Contact us","الجوال:":"Mobile:","واتساب:":"WhatsApp:","البريد:":"Email:","الموقع:":"Website:","إنستجرام:":"Instagram:",
 "سياسة الخصوصية":"Privacy policy","الشروط والأحكام":"Terms & conditions","حذف الحساب والبيانات":"Delete account & data",
@@ -594,12 +720,12 @@ const EN={
 "تقديم عرض أعمى":"Submit blind quote","لا توجد طلبات مفتوحة حالياً.":"No open requests right now.",
 "لا يوجد مزود معتمد بعد":"No approved provider yet","معتمد":"Approved","بانتظار الاعتماد":"Pending approval",
 "لا يوجد مزودون مسجلون بعد.":"No registered providers yet.","إيقاف":"Suspend","اعتماد":"Approve",
-"ادخل رمز الإدارة لعرض المزودين واعتمادهم.":"Enter the admin code to view and approve providers.",
-"لا يوجد مزودون بعد.":"No providers yet.","ادخل رمز الإدارة لعرض كل الطلبات.":"Enter the admin code to view all requests.",
+"سجّل دخول الإدارة لعرض المزودين واعتمادهم.":"Sign in to admin to view and approve providers.",
+"لا يوجد مزودون بعد.":"No providers yet.","سجّل دخول الإدارة لعرض كل الطلبات.":"Sign in to admin to view all requests.",
 "لا توجد طلبات بعد.":"No requests yet.",
 "الطلبات والعروض محفوظة في قاعدة بيانات مشتركة وتصل بين الأجهزة. البيانات التجريبية موسومة ويمكن حذفها من الإدارة.":"Requests and quotes are stored in a shared database across devices. Demo data is marked and can be deleted by admin."
 };
-const PH={"مثال: باب حديد خارجي مع دهان حراري":"e.g. External iron door with heat paint","مثال: 120×220 سم":"e.g. 120×220 cm","الاسم":"Name","اسم المنشأة":"Business name","رمز الإدارة السري":"Secret admin code","اكتب اسم الحي":"Type the district name"};
+const PH={"مثال: باب حديد خارجي مع دهان حراري":"e.g. External iron door with heat paint","مثال: 120×220 سم":"e.g. 120×220 cm","الاسم":"Name","اسم المنشأة":"Business name","كلمة السر":"Password","كلمة سر قوية":"Strong password","أعد كلمة السر":"Repeat password","رمز الإعداد":"Setup code","كلمة السر الحالية":"Current password","كلمة سر جديدة":"New password","أعد كلمة السر الجديدة":"Repeat new password","اكتب اسم الحي":"Type the district name"};
 const origText=new WeakMap();
 function applyTranslations(){
   document.documentElement.lang=lang;

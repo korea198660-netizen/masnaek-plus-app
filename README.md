@@ -26,3 +26,10 @@
 - البريد: info@masnaekplus.com · sales@masnaekplus.com · Support@masnaekplus.com
 - الموقع: https://masnaekplus.com/
 - إنستجرام: https://www.instagram.com/masnaek2025/
+
+## حساب الإدارة
+
+الإدارة بحساب اسم مستخدم وكلمة سر مهشّرة في قاعدة البيانات، وجلسة تنتهي
+بعد 12 ساعة، مع خروج وتغيير كلمة سر من داخل التطبيق. إنشاء أول حساب يتم
+مرة واحدة فقط برمز إعداد يضعه صاحب الحساب بنفسه في Cloudflare؛ التفاصيل في
+`backend/README.md`. لا تُرسل كلمة السر أو رمز الإعداد في الشات.

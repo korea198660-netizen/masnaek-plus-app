@@ -8,7 +8,7 @@ function json(data, status = 200, origin = DEFAULT_ORIGIN) {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "access-control-allow-origin": origin,
-      "access-control-allow-headers": "content-type, authorization, x-provider-token, x-admin-token",
+      "access-control-allow-headers": "content-type, authorization, x-provider-token, x-admin-token, x-admin-session",
       "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
@@ -60,9 +60,102 @@ async function providerAuth(request, env) {
   if (!row) throw new HttpError(401, "جلسة المزود غير صالحة");
   return row;
 }
-function adminAuth(request, env) {
+const ADMIN_PASSWORD_ITERATIONS = 120000;
+const ADMIN_SESSION_HOURS = 12;
+function bytesToHex(bytes) {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+function timingSafeEqual(a, b) {
+  const left = new TextEncoder().encode(String(a || ""));
+  const right = new TextEncoder().encode(String(b || ""));
+  let diff = left.length ^ right.length;
+  const len = Math.max(left.length, right.length);
+  for (let i = 0; i < len; i++) diff |= (left[i] || 0) ^ (right[i] || 0);
+  return diff === 0;
+}
+function normalizeAdminUsername(value) {
+  return clean(value, 40).toLowerCase();
+}
+function validateAdminCredentials(username, password) {
+  if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) {
+    throw new HttpError(400, "اسم حساب الإدارة يجب أن يكون 3 إلى 40 حرفاً إنجليزياً أو رقماً أو . _ -");
+  }
+  if (String(password || "").length < 12 || String(password || "").length > 200) {
+    throw new HttpError(400, "كلمة سر الإدارة يجب أن تكون 12 حرفاً على الأقل");
+  }
+}
+async function hashAdminPassword(password, saltHex = bytesToHex(crypto.getRandomValues(new Uint8Array(16))), iterations = ADMIN_PASSWORD_ITERATIONS) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(password)), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: hexToBytes(saltHex), iterations },
+    key,
+    256,
+  );
+  return { hash: bytesToHex(new Uint8Array(bits)), salt: saltHex, iterations };
+}
+async function verifyAdminPassword(password, account) {
+  if (!account) {
+    // Keep timing broadly similar for unknown usernames.
+    await hashAdminPassword(password || "invalid-password", "00".repeat(16), ADMIN_PASSWORD_ITERATIONS);
+    return false;
+  }
+  const candidate = await hashAdminPassword(password, account.password_salt, Number(account.password_iterations));
+  return timingSafeEqual(candidate.hash, account.password_hash);
+}
+function recoveryTokenValid(request, env) {
   const token = request.headers.get("x-admin-token") || "";
-  if (!env.ADMIN_TOKEN || token !== env.ADMIN_TOKEN) throw new HttpError(401, "رمز الإدارة غير صالح أو غير مضبوط");
+  return !!env.ADMIN_TOKEN && timingSafeEqual(token, env.ADMIN_TOKEN);
+}
+async function adminAccountCount(env) {
+  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_accounts").first();
+  return Number(row?.n || 0);
+}
+async function createAdminSession(env, adminId) {
+  const token = randomToken();
+  const expiresAt = new Date(Date.now() + ADMIN_SESSION_HOURS * 60 * 60 * 1000).toISOString();
+  await env.DB.prepare("INSERT INTO admin_sessions(id,admin_id,token_hash,expires_at) VALUES (?,?,?,?)")
+    .bind(crypto.randomUUID(), adminId, await sha256(token), expiresAt).run();
+  return { token, expiresAt };
+}
+async function adminSessionAuth(request, env) {
+  const token = request.headers.get("x-admin-session") || "";
+  if (!token) return null;
+  const row = await env.DB.prepare(`
+    SELECT s.id AS session_id,s.expires_at,a.id,a.username,a.username_norm,a.active
+    FROM admin_sessions s JOIN admin_accounts a ON a.id=s.admin_id
+    WHERE s.token_hash=? AND s.revoked_at IS NULL AND a.active=1`)
+    .bind(await sha256(token)).first();
+  if (!row || Date.parse(row.expires_at) <= Date.now()) return null;
+  await env.DB.prepare("UPDATE admin_sessions SET last_seen_at=datetime('now') WHERE id=?").bind(row.session_id).run();
+  return row;
+}
+async function adminAuth(request, env) {
+  if (recoveryTokenValid(request, env)) return { recovery: true, username: "recovery" };
+  let session = null;
+  try { session = await adminSessionAuth(request, env); } catch { session = null; }
+  if (!session) throw new HttpError(401, "يلزم تسجيل دخول الإدارة باسم الحساب وكلمة السر");
+  return session;
+}
+async function recordAdminLoginAttempt(env, request, usernameNorm, success) {
+  const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
+  const ipHash = ip ? await sha256(ip) : "";
+  await env.DB.prepare("INSERT INTO admin_login_attempts(id,username_norm,ip_hash,success) VALUES (?,?,?,?)")
+    .bind(crypto.randomUUID(), usernameNorm, ipHash, success ? 1 : 0).run();
+  return ipHash;
+}
+async function assertAdminLoginNotRateLimited(env, request, usernameNorm) {
+  const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
+  const ipHash = ip ? await sha256(ip) : "";
+  const row = await env.DB.prepare(`
+    SELECT COUNT(*) AS n FROM admin_login_attempts
+    WHERE username_norm=? AND ip_hash=? AND success=0 AND created_at >= datetime('now','-15 minutes')`)
+    .bind(usernameNorm, ipHash).first();
+  if (Number(row?.n || 0) >= 5) throw new HttpError(429, "محاولات دخول كثيرة؛ انتظر 15 دقيقة وحاول مجدداً");
 }
 async function maxProviders(env) {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key='max_providers'").first();
@@ -226,8 +319,88 @@ export default {
         return json({ ok: true }, 200, origin);
       }
 
+      if (request.method === "GET" && path === "/api/admin/auth/status") {
+        let setupRequired = true;
+        let account = null;
+        try {
+          setupRequired = (await adminAccountCount(env)) === 0;
+          account = await adminSessionAuth(request, env);
+        } catch { setupRequired = true; }
+        return json({ ok: true, setupRequired, authenticated: !!account, username: account?.username || null }, 200, origin);
+      }
+      if (request.method === "POST" && path === "/api/admin/setup") {
+        if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز إعداد الإدارة غير صالح");
+        const body = await bodyJson(request);
+        const username = normalizeAdminUsername(body.username);
+        validateAdminCredentials(username, body.password);
+        if ((await adminAccountCount(env)) > 0) throw new HttpError(409, "حساب الإدارة الأول موجود بالفعل؛ سجّل الدخول أو استخدم الاسترداد");
+        const id = crypto.randomUUID();
+        const hashed = await hashAdminPassword(body.password);
+        await env.DB.prepare(`INSERT INTO admin_accounts
+          (id,username,username_norm,password_hash,password_salt,password_iterations)
+          VALUES (?,?,?,?,?,?)`)
+          .bind(id, username, username, hashed.hash, hashed.salt, hashed.iterations).run();
+        const session = await createAdminSession(env, id);
+        await logAdmin(env, "create_first_admin_account", "admin_account", id, username);
+        return json({ ok: true, username, sessionToken: session.token, expiresAt: session.expiresAt }, 201, origin);
+      }
+      if (request.method === "POST" && path === "/api/admin/login") {
+        const body = await bodyJson(request);
+        const username = normalizeAdminUsername(body.username);
+        if (!username || !body.password) throw new HttpError(400, "اكتب اسم حساب الإدارة وكلمة السر");
+        await assertAdminLoginNotRateLimited(env, request, username);
+        const account = await env.DB.prepare("SELECT * FROM admin_accounts WHERE username_norm=? AND active=1").bind(username).first();
+        const valid = await verifyAdminPassword(body.password, account);
+        await recordAdminLoginAttempt(env, request, username, valid);
+        if (!valid) throw new HttpError(401, "اسم حساب الإدارة أو كلمة السر غير صحيحة");
+        await env.DB.prepare("UPDATE admin_accounts SET last_login_at=datetime('now'),updated_at=datetime('now') WHERE id=?").bind(account.id).run();
+        const session = await createAdminSession(env, account.id);
+        await logAdmin(env, "admin_login", "admin_account", account.id, account.username);
+        return json({ ok: true, username: account.username, sessionToken: session.token, expiresAt: session.expiresAt }, 200, origin);
+      }
+      if (request.method === "POST" && path === "/api/admin/logout") {
+        const token = request.headers.get("x-admin-session") || "";
+        if (token) {
+          await env.DB.prepare("UPDATE admin_sessions SET revoked_at=datetime('now') WHERE token_hash=? AND revoked_at IS NULL")
+            .bind(await sha256(token)).run();
+        }
+        return json({ ok: true }, 200, origin);
+      }
+      if (request.method === "POST" && path === "/api/admin/change-password") {
+        const account = await adminSessionAuth(request, env);
+        if (!account) throw new HttpError(401, "يلزم تسجيل دخول الإدارة أولاً");
+        const body = await bodyJson(request);
+        validateAdminCredentials(account.username_norm, body.newPassword);
+        const stored = await env.DB.prepare("SELECT * FROM admin_accounts WHERE id=? AND active=1").bind(account.id).first();
+        if (!(await verifyAdminPassword(body.currentPassword, stored))) throw new HttpError(401, "كلمة السر الحالية غير صحيحة");
+        const hashed = await hashAdminPassword(body.newPassword);
+        await env.DB.prepare(`UPDATE admin_accounts
+          SET password_hash=?,password_salt=?,password_iterations=?,updated_at=datetime('now') WHERE id=?`)
+          .bind(hashed.hash, hashed.salt, hashed.iterations, account.id).run();
+        await env.DB.prepare("UPDATE admin_sessions SET revoked_at=datetime('now') WHERE admin_id=? AND id<>? AND revoked_at IS NULL")
+          .bind(account.id, account.session_id).run();
+        await logAdmin(env, "admin_change_password", "admin_account", account.id, account.username);
+        return json({ ok: true }, 200, origin);
+      }
+      if (request.method === "POST" && path === "/api/admin/recovery/reset-password") {
+        if (!recoveryTokenValid(request, env)) throw new HttpError(401, "رمز استرداد الإدارة غير صالح");
+        const body = await bodyJson(request);
+        const username = normalizeAdminUsername(body.username);
+        validateAdminCredentials(username, body.newPassword);
+        const account = await env.DB.prepare("SELECT id,username FROM admin_accounts WHERE username_norm=?").bind(username).first();
+        if (!account) throw new HttpError(404, "حساب الإدارة غير موجود");
+        const hashed = await hashAdminPassword(body.newPassword);
+        await env.DB.prepare(`UPDATE admin_accounts
+          SET password_hash=?,password_salt=?,password_iterations=?,active=1,updated_at=datetime('now') WHERE id=?`)
+          .bind(hashed.hash, hashed.salt, hashed.iterations, account.id).run();
+        await env.DB.prepare("UPDATE admin_sessions SET revoked_at=datetime('now') WHERE admin_id=? AND revoked_at IS NULL")
+          .bind(account.id).run();
+        await logAdmin(env, "admin_recovery_reset_password", "admin_account", account.id, account.username);
+        return json({ ok: true }, 200, origin);
+      }
+
       if (path.startsWith("/api/admin/")) {
-        adminAuth(request, env);
+        await adminAuth(request, env);
         if (request.method === "GET" && path === "/api/admin/overview") {
           const [providers, requests, counts] = await Promise.all([
             env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo,created_at FROM providers ORDER BY created_at DESC LIMIT 200").all(),
