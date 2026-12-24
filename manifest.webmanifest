@@ -1,1 +1,38 @@
-{"background_color":"#0b2e35","description":"منصة سعودية في الرياض تربط العملاء بالمصانع والورش والفنيين لخدمات التصنيع والصيانة والتوريد.","dir":"rtl","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"icon.svg","type":"image/svg+xml"}],"lang":"ar","name":"مصنعك بلس","scope":"./","short_name":"مصنعك بلس","start_url":"./index.html","theme_color":"#0b2e35"}
+{
+  "name": "مصنعك بلس",
+  "short_name": "مصنعك بلس",
+  "id": "./index.html",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0b2e35",
+  "theme_color": "#0b2e35",
+  "description": "منصة سعودية في الرياض تربط العملاء بالمصانع والورش والفنيين لخدمات التصنيع والصيانة والتوريد.",
+  "categories": [
+    "business",
+    "productivity",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
