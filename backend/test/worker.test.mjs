@@ -41,12 +41,16 @@ assert.equal(r.status, 200); assert.equal(r.data.maxProviders, 6);
 // حساب إدارة باسم مستخدم وكلمة سر: الإعداد الأول محمي برمز الاسترداد فقط
 r = await call("/api/admin/auth/status");
 assert.equal(r.status, 200); assert.equal(r.data.setupRequired, true); assert.equal(r.data.authenticated, false);
-r = await call("/api/admin/setup", { method: "POST", body: JSON.stringify({ username: "admin", password: "correct horse battery" }) });
+r = await call("/api/admin/setup", { method: "POST", body: JSON.stringify({ username: "admin@example.com", password: "correct horse battery" }) });
 assert.equal(r.status, 401);
-r = await call("/api/admin/setup", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ username: "Admin", password: "correct horse battery" }) });
-assert.equal(r.status, 201); assert.equal(r.data.username, "admin");
+for (const username of ["bad name@example.com", "admin@@example.com", "a".repeat(81)]) {
+  r = await call("/api/admin/setup", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ username, password: "correct horse battery" }) });
+  assert.equal(r.status, 400);
+}
+r = await call("/api/admin/setup", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ username: "Admin@Example.COM", password: "correct horse battery" }) });
+assert.equal(r.status, 201); assert.equal(r.data.username, "admin@example.com");
 let adminSession = r.data.sessionToken;
-const storedAdmin = sqlite.prepare("SELECT * FROM admin_accounts WHERE username_norm='admin'").get();
+const storedAdmin = sqlite.prepare("SELECT * FROM admin_accounts WHERE username_norm='admin@example.com'").get();
 assert.ok(storedAdmin.password_hash); assert.ok(storedAdmin.password_salt);
 assert.equal(JSON.stringify(storedAdmin).includes("correct horse battery"), false);
 r = await call("/api/admin/setup", { method: "POST", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ username: "second", password: "another strong password" }) });
@@ -55,19 +59,19 @@ r = await call("/api/admin/overview");
 assert.equal(r.status, 401);
 r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
 assert.equal(r.status, 200);
-r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin", password: "wrong password value" }) });
+r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin@example.com", password: "wrong password value" }) });
 assert.equal(r.status, 401);
-r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin", password: "correct horse battery" }) });
+r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin@example.com", password: "correct horse battery" }) });
 assert.equal(r.status, 200); adminSession = r.data.sessionToken;
 r = await call("/api/admin/change-password", { method: "POST", headers: { "x-admin-session": adminSession }, body: JSON.stringify({ currentPassword: "correct horse battery", newPassword: "new correct horse battery" }) });
 assert.equal(r.status, 200);
-r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin", password: "correct horse battery" }) });
+r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin@example.com", password: "correct horse battery" }) });
 assert.equal(r.status, 401);
 r = await call("/api/admin/logout", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
 assert.equal(r.status, 200);
 r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
 assert.equal(r.status, 401);
-r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin", password: "new correct horse battery" }) });
+r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin@example.com", password: "new correct horse battery" }) });
 assert.equal(r.status, 200); adminSession = r.data.sessionToken;
 // انتهاء الجلسة يمنع الإدارة
 sqlite.prepare("UPDATE admin_sessions SET expires_at=datetime('now','-1 minute') WHERE token_hash IS NOT NULL AND revoked_at IS NULL").run();

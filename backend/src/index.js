@@ -85,11 +85,24 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 function normalizeAdminUsername(value) {
-  return clean(value, 40).toLowerCase();
+  // Keep one extra character so overlong names are rejected instead of silently truncated.
+  return clean(value, 81).toLowerCase();
+}
+function isValidAdminUsername(username) {
+  if (username.length < 3 || username.length > 80 || username.includes("..")) return false;
+  if (!username.includes("@")) {
+    return /^[a-z0-9][a-z0-9._-]{1,78}[a-z0-9]$/.test(username);
+  }
+  const parts = username.split("@");
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  const validLocal = /^[a-z0-9]$/.test(local) || /^[a-z0-9][a-z0-9._-]{0,62}[a-z0-9]$/.test(local);
+  const validDomain = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(domain);
+  return validLocal && validDomain;
 }
 function validateAdminCredentials(username, password) {
-  if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) {
-    throw new HttpError(400, "اسم حساب الإدارة لازم يكون من 3 إلى 40 حرف إنجليزي أو رقم أو . _ -");
+  if (!isValidAdminUsername(username)) {
+    throw new HttpError(400, "اسم حساب الإدارة لازم يكون من 3 إلى 80 حرف إنجليزي أو رقم أو . _ - @، وبدون مسافات");
   }
   if (String(password || "").length < 12 || String(password || "").length > 200) {
     throw new HttpError(400, "كلمة سر الإدارة لازم تكون 12 حرف على الأقل");

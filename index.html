@@ -263,7 +263,7 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
       <p class="muted" id="adminAuthNote">سجّل دخولك باسم حساب الإدارة وكلمة السر. الجلسة تنتهي من نفسها بعد 12 ساعة.</p>
       <div id="adminLoginBox">
         <label>اسم حساب الإدارة</label>
-        <input id="adminUsername" autocomplete="username" placeholder="admin" dir="ltr">
+        <input id="adminUsername" autocomplete="username" maxlength="80" placeholder="admin@example.com" dir="ltr">
         <label>كلمة سر الإدارة</label>
         <input id="adminPassword" type="password" autocomplete="current-password" placeholder="كلمة السر">
         <p></p>
@@ -274,7 +274,7 @@ nav button{font-size:14px}footer .card{box-shadow:var(--shadow)}
       <div id="adminSetupBox" class="hidden">
         <p class="muted">إنشاء أول حساب يتم مرة وحدة بس وبرمز إعداد الإدارة اللي يحطه صاحب الحساب بنفسه في Cloudflare. لا ترسل اسم الحساب أو كلمة السر أو رمز الإعداد بالمحادثة.</p>
         <label>اسم حساب الإدارة الجديد</label>
-        <input id="setupAdminUsername" autocomplete="username" placeholder="admin" dir="ltr">
+        <input id="setupAdminUsername" autocomplete="username" maxlength="80" placeholder="admin@example.com" dir="ltr">
         <label>كلمة سر جديدة (12 حرف على الأقل)</label>
         <input id="setupAdminPassword" type="password" autocomplete="new-password" placeholder="كلمة سر قوية">
         <label>تأكيد كلمة السر</label>
@@ -624,11 +624,22 @@ document.getElementById("adminHideSetup").addEventListener("click",()=>{
   document.getElementById("adminSetupBox").classList.add("hidden");
   document.getElementById("adminLoginBox").classList.remove("hidden");
 });
+function normalizeAdminUsername(value){return String(value||"").trim().toLowerCase()}
+function isValidAdminUsername(username){
+  if(username.length<3||username.length>80||username.includes(".."))return false;
+  if(!username.includes("@"))return /^[a-z0-9][a-z0-9._-]{1,78}[a-z0-9]$/.test(username);
+  const parts=username.split("@");if(parts.length!==2)return false;
+  const local=parts[0],domain=parts[1];
+  const validLocal=/^[a-z0-9]$/.test(local)||/^[a-z0-9][a-z0-9._-]{0,62}[a-z0-9]$/.test(local);
+  const validDomain=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(domain);
+  return validLocal&&validDomain;
+}
 document.getElementById("adminLoginBtn").addEventListener("click",async()=>{
   if(!API_MODE){toast("حساب الإدارة يحتاج قاعدة البيانات المشتركة");return}
-  const username=document.getElementById("adminUsername").value.trim();
+  const username=normalizeAdminUsername(document.getElementById("adminUsername").value);
   const password=document.getElementById("adminPassword").value;
   if(!username||!password){toast("اكتب اسم حساب الإدارة وكلمة السر");return}
+  if(!isValidAdminUsername(username)){toast("اسم حساب الإدارة لازم يكون من 3 إلى 80 حرف إنجليزي أو رقم أو . _ - @، وبدون مسافات");return}
   try{
     const data=await api("/api/admin/login",{method:"POST",body:JSON.stringify({username,password})});
     document.getElementById("adminPassword").value="";
@@ -638,12 +649,13 @@ document.getElementById("adminLoginBtn").addEventListener("click",async()=>{
 });
 document.getElementById("adminSetupBtn").addEventListener("click",async()=>{
   if(!API_MODE){toast("حساب الإدارة يحتاج قاعدة البيانات المشتركة");return}
-  const username=document.getElementById("setupAdminUsername").value.trim();
+  const username=normalizeAdminUsername(document.getElementById("setupAdminUsername").value);
   const password=document.getElementById("setupAdminPassword").value;
   const password2=document.getElementById("setupAdminPassword2").value;
   const setupToken=document.getElementById("setupAdminToken").value.trim();
   if(password!==password2){toast("كلمتي السر مو متطابقتين");return}
   if(!username||!password||!setupToken){toast("اكتب اسم الحساب وكلمة السر ورمز الإعداد");return}
+  if(!isValidAdminUsername(username)){toast("اسم حساب الإدارة لازم يكون من 3 إلى 80 حرف إنجليزي أو رقم أو . _ - @، وبدون مسافات");return}
   try{
     const data=await api("/api/admin/setup",{method:"POST",headers:{"x-admin-token":setupToken},body:JSON.stringify({username,password})});
     document.getElementById("setupAdminPassword").value="";document.getElementById("setupAdminPassword2").value="";document.getElementById("setupAdminToken").value="";
