@@ -132,7 +132,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
 .maintenance-box .chip{flex:1;text-align:center;font-size:15px}
 .maintenance-fee{font-weight:700;color:var(--brand);background:#eef3f4;border-radius:12px;padding:10px 12px;margin:8px 0 0}
 .filterbar{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:12px 0}.filterbar label{margin-top:0}@media(max-width:640px){.filterbar{grid-template-columns:1fr}}
-.quality{height:10px;background:#e8eeee;border-radius:99px;overflow:hidden;margin:8px 0}.quality i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#2e9e62);transition:width .25s}
+.install-help{border:2px solid var(--accent);background:linear-gradient(135deg,#fffaf0,#fff);border-radius:16px;padding:16px;margin:14px 0;text-align:start}.install-help h3{color:var(--brand);font-size:17px}.install-help ol{margin:8px 0;padding-inline-start:22px;line-height:1.9}.install-note{font-weight:700;color:var(--brand)}.quality{height:10px;background:#e8eeee;border-radius:99px;overflow:hidden;margin:8px 0}.quality i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#2e9e62);transition:width .25s}
 </style>
 </head>
 <body>
@@ -163,9 +163,16 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <div class="row">
         <button class="btn accent" id="heroOrder" type="button">ابدأ طلبك الحين</button>
         <button class="btn ghost" id="heroProvider" type="button">أنا مزود خدمة</button>
+        <button class="btn green" id="heroInstallBtn" type="button">حمّل التطبيق</button>
       </div>
       <div class="cats" aria-label="التخصصات"><span>حديد</span><span>ألومنيوم</span><span>خشب</span><span>زجاج</span><span>ستانلس ستيل</span></div>
       <div class="trust"><span id="maxProvidersTrust">لين 12 مزوداً لكل طلب</span><span>بياناتك مخفية لين تختار</span><span>مزودين معتمدين من الإدارة</span><span>دعم على واتساب</span></div>
+    </div>
+    <div class="install-help hidden" id="installHelp" role="region" aria-labelledby="installHelpTitle">
+      <h3 id="installHelpTitle">حمّل «مصنعك بلس» على جهازك</h3>
+      <p class="muted install-note" id="installHelpNote">التحميل الحين من المتصفح مباشرة، وبيظهر عندك باسم «مصنعك بلس» وبالشعار. ما فيه نسخة متجر للحين.</p>
+      <div id="installSteps"></div>
+      <div class="row"><button class="btn green" id="installNowBtn" type="button" hidden>ثبّت التطبيق الحين</button><button class="btn ghost" id="installHelpClose" type="button">سكّر الشرح</button></div>
     </div>
     <div id="homeAds" aria-label="إعلانات"></div>
     <div class="card hidden" id="customerAccountBar"><b>حسابك كعميل</b><p class="muted" id="customerAccountText"></p><button class="btn ghost" id="customerLogout" type="button">سجّل خروج العميل من هالجهاز</button></div>
@@ -529,7 +536,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
     </p>
     <div class="row"><a class="btn green" href="https://wa.me/966507732879" target="_blank" rel="noopener">كلّمنا واتساب</a><a class="btn ghost" href="https://masnaekplus.com/" target="_blank" rel="noopener">الموقع الرئيسي</a><a class="btn ghost" href="https://www.instagram.com/masnaek2025/" target="_blank" rel="noopener">إنستجرام</a></div>
     <p class="muted"><a href="privacy.html">سياسة الخصوصية</a> · <a href="terms.html">الشروط والأحكام</a> · <a href="delete-account.html">حذف الحساب والبيانات</a></p>
-    <button class="btn green block" id="installBtn" hidden>ثبّت التطبيق على جوالك</button>
+    <button class="btn green block" id="installBtn" type="button">حمّل التطبيق</button><p class="muted">بيتثبت من المتصفح وبيظهر باسم «مصنعك بلس» وبالشعار على الشاشة الرئيسية.</p>
   </div>
 </footer>
 
@@ -1711,7 +1718,7 @@ const EN={
 "فعّل البيانات التجريبية":"Enable demo data","احذف البيانات التجريبية":"Delete demo data","امسح بيانات هالجهاز":"Clear this device's data",
 "تواصل معنا":"Contact us","الجوال:":"Mobile:","واتساب:":"WhatsApp:","البريد:":"Email:","الموقع:":"Website:","إنستجرام:":"Instagram:",
 "سياسة الخصوصية":"Privacy policy","الشروط والأحكام":"Terms & conditions","حذف الحساب والبيانات":"Delete account & data",
-"ثبّت التطبيق على جوالك":"Install the app on your phone",
+"ثبّت التطبيق على جوالك":"Install the app on your phone","حمّل التطبيق":"Download the app","حمّل «مصنعك بلس» على جهازك":"Download Masnaek Plus on your device","ثبّت التطبيق الحين":"Install the app now","سكّر الشرح":"Close instructions",
 "العميل":"Customer","اطلب الحين":"Order now","مزود خدمة":"Provider","الإدارة":"Admin",
 "شف الحي على الخريطة":"View district on map","اكتب اسم حيّك":"Type the district name",
 "بانتظار العروض":"Waiting for quotes","تم اختيار مزود":"Provider chosen","مكتمل":"Completed","تجريبي":"Demo",
@@ -1787,13 +1794,41 @@ document.getElementById("langBtn").addEventListener("click",()=>{
 
 render();applyTranslations();validateCoupon(false);refreshRemote();
 
-/* التثبيت على الجوال */
+/* تحميل وتثبيت التطبيق */
 let deferred=null;
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;document.getElementById("installBtn").hidden=false});
-document.getElementById("installBtn").addEventListener("click",async()=>{
-  if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;
-  document.getElementById("installBtn").hidden=true;
-});
+const installHelp=document.getElementById("installHelp");
+const installSteps=document.getElementById("installSteps");
+const installNowBtn=document.getElementById("installNowBtn");
+function isStandaloneApp(){return window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true}
+function installInstructions(){
+  const ua=navigator.userAgent||"";
+  const isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  const isAndroid=/Android/i.test(ua);
+  if(isStandaloneApp())return "<p class=\"muted\">التطبيق مثبّت عندك الحين وبيفتح باسم «مصنعك بلس». إذا ما لقيت الأيقونة، دور عليها في الشاشة الرئيسية أو قائمة التطبيقات.</p>";
+  if(isIOS)return "<p class=\"muted\"><b>على آيفون أو آيباد من سفاري:</b></p><ol><li>افتح هالصفحة في متصفح سفاري.</li><li>اضغط زر <b>مشاركة</b> أسفل الشاشة.</li><li>اختر <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>تأكد أن الاسم «مصنعك بلس» واضغط <b>إضافة</b>.</li></ol><p class=\"muted\">بيظهر الشعار والأيقونة على شاشتك الرئيسية. ما فيه نسخة متجر للحين.</p>";
+  if(isAndroid)return "<p class=\"muted\"><b>على أندرويد:</b></p><ol><li>اضغط <b>ثبّت التطبيق الحين</b> إذا ظهر لك تحت.</li><li>إذا ما ظهر، افتح قائمة المتصفح ⋮.</li><li>اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>تأكد أن الاسم «مصنعك بلس» واضغط تثبيت أو إضافة.</li></ol>";
+  return "<p class=\"muted\"><b>على الكمبيوتر:</b></p><ol><li>اضغط <b>ثبّت التطبيق الحين</b> إذا ظهر لك تحت.</li><li>إذا ما ظهر، اضغط أيقونة التثبيت في شريط عنوان المتصفح، أو افتح قائمة المتصفح واختر <b>تثبيت مصنعك بلس</b>.</li><li>بيظهر التطبيق باسمه وشعاره وتقدر تفتحه من سطح المكتب أو قائمة التطبيقات.</li></ol><p class=\"muted\">ما فيه نسخة متجر للحين؛ التثبيت من المتصفح مباشرة.</p>";
+}
+function showInstallHelp(){
+  installSteps.innerHTML=installInstructions();
+  installNowBtn.hidden=!deferred||isStandaloneApp();
+  installHelp.classList.remove("hidden");
+  installHelp.scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function runInstallPrompt(){
+  if(!deferred){showInstallHelp();return}
+  const promptEvent=deferred;deferred=null;installNowBtn.hidden=true;
+  promptEvent.prompt();
+  const choice=await promptEvent.userChoice.catch(()=>null);
+  if(choice&&choice.outcome==="accepted"){installSteps.innerHTML="<p class=\"muted\"><b>تمام، جارٍ تثبيت «مصنعك بلس».</b> بتلقاه باسمه وشعاره على الشاشة الرئيسية.</p>";installHelp.classList.remove("hidden")}
+  else showInstallHelp();
+}
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;installNowBtn.hidden=false});
+window.addEventListener("appinstalled",()=>{deferred=null;installNowBtn.hidden=true;installSteps.innerHTML="<p class=\"muted\"><b>تم تثبيت «مصنعك بلس».</b> افتحه من الأيقونة على الشاشة الرئيسية.</p>";installHelp.classList.remove("hidden")});
+["heroInstallBtn","installBtn"].forEach(id=>document.getElementById(id).addEventListener("click",()=>{if(deferred)runInstallPrompt();else showInstallHelp()}));
+installNowBtn.addEventListener("click",runInstallPrompt);
+document.getElementById("installHelpClose").addEventListener("click",()=>installHelp.classList.add("hidden"));
+if(isStandaloneApp()){document.getElementById("heroInstallBtn").textContent="التطبيق مثبّت عندك";document.getElementById("installBtn").textContent="التطبيق مثبّت عندك"}
 if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
 </script>
 </body>
