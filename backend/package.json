@@ -1,0 +1,1 @@
+{"devDependencies":{"wrangler":"^4.0.0"},"name":"masnaek-plus-api","private":true,"scripts":{"check":"node --check src/index.js","db:create":"wrangler d1 create masnaek-plus","db:migrate:remote":"wrangler d1 migrations apply masnaek-plus --remote","deploy":"wrangler deploy","dev":"wrangler dev"},"type":"module"}

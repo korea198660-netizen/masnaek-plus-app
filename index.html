@@ -56,6 +56,7 @@ footer a{color:var(--brand)}
 <header>
   <h1>مصنعك بلس<span class="badge">نسخة تجريبية</span></h1>
   <p>منصة سعودية في الرياض تربط العملاء بالمصانع والورش والفنيين — حديد، ألومنيوم، خشب، زجاج، ستانلس ستيل.</p>
+  <p id="dbStatus" style="font-weight:700">جارٍ فحص اتصال قاعدة البيانات…</p>
 </header>
 
 <main>
@@ -151,7 +152,8 @@ footer a{color:var(--brand)}
     </div>
     <div class="card">
       <h2>البيانات التجريبية</h2>
-      <p class="muted">هذه نسخة تجريبية: البيانات محفوظة في متصفح هذا الجهاز فقط وليست قاعدة بيانات مشتركة. البيانات التجريبية موسومة بوضوح ويمكن حذفها بضغطة.</p>
+      <p class="muted" id="adminDbNote">البيانات التجريبية موسومة بوضوح ويمكن حذفها بضغطة.</p>
+      <label>رمز الإدارة</label><div class="row"><input id="adminToken" type="password" autocomplete="current-password" placeholder="رمز الإدارة السري"><button class="btn ghost" id="saveAdminToken">دخول الإدارة</button></div>
       <div class="row">
         <button class="btn ghost" id="seedDemo">تفعيل بيانات تجريبية</button>
         <button class="btn danger" id="clearDemo">حذف البيانات التجريبية</button>
@@ -184,6 +186,7 @@ footer a{color:var(--brand)}
 </nav>
 <div class="toast" id="toast"></div>
 
+<script src="config.js"></script>
 <script>
 "use strict";
 const KEY="masnaek-plus-demo-v1";
@@ -191,6 +194,45 @@ let db=load();
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return{requests:[],providers:[],quotes:[],settings:{maxProviders:6},seq:1000}}
 function save(){localStorage.setItem(KEY,JSON.stringify(db))}
+const API_BASE=String(window.MASNAEK_API_BASE||"").replace(/\/$/,"");
+const API_MODE=!!API_BASE;
+let customerToken=localStorage.getItem("masnaek-customer-token")||"";
+let providerToken=localStorage.getItem("masnaek-provider-token")||"";
+let adminToken=sessionStorage.getItem("masnaek-admin-token")||"";
+async function api(path,options={}){
+  const headers={"content-type":"application/json",...(options.headers||{})};
+  if(customerToken)headers.authorization="Bearer "+customerToken;
+  if(providerToken)headers["x-provider-token"]=providerToken;
+  if(adminToken)headers["x-admin-token"]=adminToken;
+  const res=await fetch(API_BASE+path,{...options,headers});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(data.error||"تعذر الاتصال بقاعدة البيانات");
+  return data;
+}
+async function refreshRemote(){
+  if(!API_MODE){document.getElementById("dbStatus").textContent="وضع تجربة محلي: قاعدة البيانات المشتركة غير مربوطة بعد";return}
+  try{
+    const data=await api("/api/bootstrap");
+    db.settings.maxProviders=data.maxProviders||6;
+    db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[]}));
+    db.quotes=[];
+    (data.customerRequests||[]).forEach(r=>(r.quotes||[]).forEach(q=>db.quotes.push({id:q.id,reqId:r.id,providerId:"hidden",price:q.price,days:q.duration,warranty:q.warranty,demo:q.demo,providerName:q.providerName,providerPhone:q.providerPhone})));
+    db.openRequests=(data.providerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,myQuote:r.myQuote}));
+    db.providers=data.provider?[{id:data.provider.id,name:data.provider.name,cat:data.provider.category,phone:data.provider.phone,district:data.provider.district,approved:!!data.provider.approved,demo:!!data.provider.is_demo}]:[];
+    if(adminToken){
+      const admin=await api("/api/admin/overview");
+      db.adminCounts=admin.counts;db.adminProviders=admin.providers.map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo}));
+      db.adminRequests=admin.requests.map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount}));
+      db.settings.maxProviders=admin.maxProviders;
+    }else{db.adminCounts=null;db.adminProviders=[];db.adminRequests=[]}
+    document.getElementById("dbStatus").textContent="قاعدة البيانات المشتركة متصلة";
+    document.getElementById("adminDbNote").textContent="الطلبات والعروض محفوظة في قاعدة بيانات مشتركة وتصل بين الأجهزة. البيانات التجريبية موسومة ويمكن حذفها من الإدارة.";
+  }catch(e){
+    document.getElementById("dbStatus").textContent="تعذر الاتصال بقاعدة البيانات المشتركة";
+    toast(e.message);
+  }
+  render();
+}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3200)}
 function chips(id){const el=document.getElementById(id);el.addEventListener("click",e=>{if(!e.target.dataset.v)return;[...el.children].forEach(c=>c.classList.remove("on"));e.target.classList.add("on")});return()=>el.querySelector(".on").dataset.v}
@@ -209,9 +251,26 @@ document.getElementById("fab").addEventListener("click",()=>{show("customer");do
 let photoData="";
 document.getElementById("reqPhoto").addEventListener("change",e=>{
   const f=e.target.files[0];if(!f)return;
-  const r=new FileReader();r.onload=()=>{photoData=r.result};r.readAsDataURL(f);
+  if(f.size>650000){toast("الصورة كبيرة؛ اختر صورة أصغر من 650KB");return}const r=new FileReader();r.onload=()=>{photoData=r.result};r.readAsDataURL(f);
 });
-document.getElementById("sendReq").addEventListener("click",()=>{
+document.getElementById("sendReq").addEventListener("click",async()=>{
+  if(API_MODE){
+    const desc=document.getElementById("reqDesc").value.trim();
+    const name=document.getElementById("reqName").value.trim();
+    const phone=document.getElementById("reqPhone").value.trim();
+    if(!desc){toast("اكتب وصف الطلب أولاً");return}
+    if(!customerToken){
+      if(!name||!phone){toast("اكتب اسمك ورقم جوالك لحفظ طلباتك");return}
+      try{const c=await api("/api/customers",{method:"POST",body:JSON.stringify({name,phone})});customerToken=c.token;localStorage.setItem("masnaek-customer-token",customerToken)}catch(e){toast(e.message);return}
+    }
+    try{
+      const data=await api("/api/requests",{method:"POST",body:JSON.stringify({type:getType(),category:getCat(),description:desc,dimensions:document.getElementById("reqSize").value.trim(),district:document.getElementById("reqDistrict").value.trim(),photoDataUrl:photoData})});
+      photoData="";document.getElementById("reqDesc").value="";document.getElementById("reqPhoto").value="";
+      toast("تم حفظ طلبك "+data.request.code+" وإرساله إلى "+data.request.invited+" مزود معتمد");
+      await refreshRemote();
+    }catch(e){toast(e.message)}
+    return;
+  }
   const desc=document.getElementById("reqDesc").value.trim();
   if(!desc){toast("اكتب وصف الطلب أولاً");return}
   const req={id:"MP-"+(++db.seq),type:getType(),cat:getCat(),desc,
@@ -229,7 +288,18 @@ document.getElementById("sendReq").addEventListener("click",()=>{
 });
 
 /* تسجيل مزود */
-document.getElementById("joinProv").addEventListener("click",()=>{
+document.getElementById("joinProv").addEventListener("click",async()=>{
+  if(API_MODE){
+    const name=document.getElementById("provName").value.trim();
+    const phone=document.getElementById("provPhone").value.trim();
+    if(!name||!phone){toast("اكتب اسم المنشأة ورقم التواصل");return}
+    try{
+      const data=await api("/api/providers",{method:"POST",body:JSON.stringify({name,category:document.getElementById("provCat").value,phone,district:document.getElementById("provDistrict").value.trim()})});
+      providerToken=data.token;localStorage.setItem("masnaek-provider-token",providerToken);
+      document.getElementById("provName").value="";toast("تم التسجيل في قاعدة البيانات، بانتظار اعتماد الإدارة");await refreshRemote();
+    }catch(e){toast(e.message)}
+    return;
+  }
   const name=document.getElementById("provName").value.trim();
   if(!name){toast("اكتب اسم الورشة أو المصنع");return}
   db.providers.unshift({id:"P-"+(++db.seq),name,cat:document.getElementById("provCat").value,
@@ -241,7 +311,13 @@ document.getElementById("joinProv").addEventListener("click",()=>{
 });
 
 /* تقديم عرض أعمى */
-window.submitQuote=function(reqId){
+window.submitQuote=async function(reqId){
+  if(API_MODE){
+    const price=parseFloat(document.getElementById("q-price-"+reqId).value);
+    if(!price||price<=0){toast("اكتب سعراً صحيحاً");return}
+    try{await api("/api/quotes",{method:"POST",body:JSON.stringify({requestId:reqId,price,duration:document.getElementById("q-days-"+reqId).value.trim(),warranty:document.getElementById("q-war-"+reqId).value.trim()})});toast("تم حفظ عرضك الأعمى في قاعدة البيانات");await refreshRemote()}catch(e){toast(e.message)}
+    return;
+  }
   const pid=document.getElementById("asProvider").value;
   if(!pid){toast("اختر مزوداً معتمداً أولاً");return}
   const price=parseFloat(document.getElementById("q-price-"+reqId).value);
@@ -256,22 +332,26 @@ window.submitQuote=function(reqId){
 };
 
 /* اختيار عرض وتقييم */
-window.chooseQuote=function(reqId,quoteId){
+window.chooseQuote=async function(reqId,quoteId){
+  if(API_MODE){try{await api("/api/requests/"+encodeURIComponent(reqId)+"/choose",{method:"POST",body:JSON.stringify({quoteId})});toast("تم الاختيار، ظهرت بيانات المزود الآن");await refreshRemote()}catch(e){toast(e.message)}return}
   const req=db.requests.find(r=>r.id===reqId);if(!req)return;
   req.chosenQuoteId=quoteId;req.status="تم اختيار مزود";
   save();toast("تم الاختيار، ظهرت بيانات المزود الآن");render();
 };
-window.rate=function(reqId,n){
+window.rate=async function(reqId,n){
+  if(API_MODE){try{await api("/api/requests/"+encodeURIComponent(reqId)+"/rating",{method:"POST",body:JSON.stringify({stars:n})});toast("شكراً لتقييمك");await refreshRemote()}catch(e){toast(e.message)}return}
   const req=db.requests.find(r=>r.id===reqId);if(!req)return;
   req.rating=n;req.status="مكتمل";save();toast("شكراً لتقييمك");render();
 };
-window.approveProvider=function(id,ok){
+window.approveProvider=async function(id,ok){
+  if(API_MODE){try{await api("/api/admin/providers/"+encodeURIComponent(id)+"/approval",{method:"PATCH",body:JSON.stringify({approved:ok})});toast(ok?"تم اعتماد المزود":"تم إيقاف المزود");await refreshRemote()}catch(e){toast(e.message)}return}
   const p=db.providers.find(x=>x.id===id);if(!p)return;
   p.approved=ok;save();toast(ok?"تم اعتماد المزود":"تم إيقاف المزود");render();
 };
 
 /* بيانات تجريبية موسومة */
-document.getElementById("seedDemo").addEventListener("click",()=>{
+document.getElementById("seedDemo").addEventListener("click",async()=>{
+  if(API_MODE){try{await api("/api/admin/demo/seed",{method:"POST",body:"{}"});toast("تم تفعيل البيانات التجريبية في قاعدة البيانات");await refreshRemote()}catch(e){toast(e.message)}return}
   if(db.providers.some(p=>p.demo)){toast("البيانات التجريبية مفعلة من قبل");return}
   const cats=["حديد","ألومنيوم","خشب","زجاج","ستانلس ستيل","حديد"];
   const names=["ورشة تجريبية أ","مصنع تجريبي ب","ورشة تجريبية ج","مصنع تجريبي د","ورشة تجريبية هـ","مصنع تجريبي و"];
@@ -282,25 +362,34 @@ document.getElementById("seedDemo").addEventListener("click",()=>{
   db.quotes.push({id:"Q-D2",reqId:"MP-D1",providerId:"P-D5",price:2100,days:"5 أيام",warranty:"سنتان",demo:true});
   save();toast("تم تفعيل البيانات التجريبية");render();
 });
-document.getElementById("clearDemo").addEventListener("click",()=>{
+document.getElementById("clearDemo").addEventListener("click",async()=>{
+  if(API_MODE){try{await api("/api/admin/demo",{method:"DELETE"});toast("تم حذف البيانات التجريبية من قاعدة البيانات");await refreshRemote()}catch(e){toast(e.message)}return}
   db.providers=db.providers.filter(p=>!p.demo);
   db.requests=db.requests.filter(r=>!r.demo);
   db.quotes=db.quotes.filter(q=>!q.demo);
   save();toast("تم حذف البيانات التجريبية");render();
 });
 document.getElementById("clearAll").addEventListener("click",()=>{
-  if(!confirm("مسح كل بيانات هذا الجهاز؟"))return;
-  db=fresh();save();toast("تم المسح");render();
+  if(!confirm(API_MODE?"تسجيل خروج هذا الجهاز ومسح جلسته المحلية؟ لن تُحذف بيانات قاعدة البيانات.":"مسح كل بيانات هذا الجهاز؟"))return;
+  customerToken="";providerToken="";adminToken="";
+  localStorage.removeItem("masnaek-customer-token");localStorage.removeItem("masnaek-provider-token");sessionStorage.removeItem("masnaek-admin-token");
+  db=fresh();save();toast("تم مسح جلسة هذا الجهاز");refreshRemote();
 });
-document.getElementById("maxProviders").addEventListener("change",e=>{
-  db.settings.maxProviders=parseInt(e.target.value,10);save();
-  toast("الحد الأقصى الآن "+db.settings.maxProviders+" مزودين لكل طلب");
+document.getElementById("saveAdminToken").addEventListener("click",async()=>{
+  adminToken=document.getElementById("adminToken").value.trim();
+  if(adminToken)sessionStorage.setItem("masnaek-admin-token",adminToken);
+  await refreshRemote();
+});
+document.getElementById("maxProviders").addEventListener("change",async e=>{
+  const value=parseInt(e.target.value,10);
+  if(API_MODE){try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify({maxProviders:value})});toast("الحد الأقصى الآن "+value+" مزودين لكل طلب");await refreshRemote()}catch(err){toast(err.message);await refreshRemote()}return}
+  db.settings.maxProviders=value;save();toast("الحد الأقصى الآن "+value+" مزودين لكل طلب");
 });
 
 /* العرض */
 function reqCard(r,forCustomer){
   const quotes=db.quotes.filter(q=>q.reqId===r.id);
-  let h='<div class="item"><div class="row" style="align-items:center"><h3>'+esc(r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3>'+
+  let h='<div class="item"><div class="row" style="align-items:center"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3>'+
     '<span class="tag '+(r.status==="مكتمل"?"done":"wait")+'">'+esc(r.status)+'</span>'+
     (r.demo?' <span class="tag demo">تجريبي</span>':"")+'</div>'+
     '<p class="muted">'+esc(r.desc)+(r.size?" · المقاسات: "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+
@@ -312,7 +401,7 @@ function reqCard(r,forCustomer){
       const chosen=r.chosenQuoteId===q.id;
       h+='<div class="item quote"><div><div class="price">'+q.price.toLocaleString("ar-SA")+'</div>'+
         '<div class="muted">مدة التنفيذ: '+esc(q.days||"—")+' · الضمان: '+esc(q.warranty||"—")+'</div>'+
-        (chosen&&p?'<div><b>'+esc(p.name)+'</b> · <a href="tel:'+esc(p.phone)+'">'+esc(p.phone)+'</a></div>'
+        (chosen&&(p||q.providerName)?'<div><b>'+esc(q.providerName||p.name)+'</b> · <a href="tel:'+esc(q.providerPhone||p.phone)+'">'+esc(q.providerPhone||p.phone)+'</a></div>'
                   :'<div class="muted">عرض أعمى رقم '+(i+1)+' — هوية المزود مخفية</div>')+'</div>'+
         (r.chosenQuoteId?(chosen?'<span class="tag done">تم الاختيار</span>':"")
                         :'<button class="btn small accent" onclick="chooseQuote(\''+r.id+'\',\''+q.id+'\')">اختيار هذا العرض</button>')+'</div>';
@@ -322,7 +411,7 @@ function reqCard(r,forCustomer){
         '<span class="muted"> قيّم التنفيذ بعد الانتهاء</span></div>';
     }
   }else{
-    h+='<p class="muted">عدد العروض: '+quotes.length+(r.name?" · العميل: "+esc(r.name):"")+(r.phone?" · "+esc(r.phone):"")+'</p>';
+    h+='<p class="muted">عدد العروض: '+(r.quoteCount??quotes.length)+(r.invitedCount!=null?' · المدعوون: '+r.invitedCount:'')+(r.name?" · العميل: "+esc(r.name):"")+(r.phone?" · "+esc(r.phone):"")+'</p>';
   }
   return h+"</div>";
 }
@@ -333,14 +422,14 @@ function render(){
   document.getElementById("asProvider").innerHTML=
     approved.length?approved.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.cat)+(p.demo?" (تجريبي)":"")+'</option>').join("")
                    :'<option value="">لا يوجد مزود معتمد بعد</option>';
-  const open=db.requests.filter(r=>!r.chosenQuoteId);
+  const open=API_MODE?(db.openRequests||[]):db.requests.filter(r=>!r.chosenQuoteId);
   document.getElementById("openRequests").innerHTML=
-    open.length?open.map(r=>'<div class="item"><h3>'+esc(r.id)+' — '+esc(r.type)+' '+esc(r.cat)+(r.demo?' <span class="tag demo">تجريبي</span>':"")+'</h3>'+
+    open.length?open.map(r=>'<div class="item"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+(r.demo?' <span class="tag demo">تجريبي</span>':"")+'</h3>'+
       '<p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+
       '<div class="row"><input id="q-price-'+r.id+'" type="number" min="1" placeholder="السعر">'+
       '<input id="q-days-'+r.id+'" placeholder="مدة التنفيذ">'+
       '<input id="q-war-'+r.id+'" placeholder="الضمان"></div><p></p>'+
-      '<button class="btn small block" onclick="submitQuote(\''+r.id+'\')">تقديم عرض أعمى</button></div>').join("")
+      ((r.myQuote?'<p class="muted">قدمت عرضاً بسعر '+r.myQuote.price.toLocaleString("ar-SA")+'</p>':'<button class="btn small block" onclick="submitQuote(\''+r.id+'\')">تقديم عرض أعمى</button>'))+'</div>').join("")
                :'<p class="muted">لا توجد طلبات مفتوحة حالياً.</p>';
   document.getElementById("providerList").innerHTML=
     db.providers.length?db.providers.map(p=>'<div class="item"><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span> '+
@@ -348,19 +437,21 @@ function render(){
       (p.demo?' <span class="tag demo">تجريبي</span>':"")+
       '<div class="muted">'+esc(p.district||"")+'</div></div>').join("")
                        :'<p class="muted">لا يوجد مزودون مسجلون بعد.</p>';
+  const adminProviders=API_MODE?(db.adminProviders||[]):db.providers;
   document.getElementById("adminProviders").innerHTML=
-    db.providers.length?db.providers.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span>'+
+    adminProviders.length?adminProviders.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span>'+
       (p.demo?' <span class="tag demo">تجريبي</span>':"")+'<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+'</div></div>'+
       '<button class="btn small '+(p.approved?"ghost":"green")+'" onclick="approveProvider(\''+p.id+'\','+(!p.approved)+')">'+(p.approved?"إيقاف":"اعتماد")+'</button></div>').join("")
-                       :'<p class="muted">لا يوجد مزودون بعد.</p>';
+                       :'<p class="muted">'+(API_MODE&&!adminToken?'ادخل رمز الإدارة لعرض المزودين واعتمادهم.':'لا يوجد مزودون بعد.')+'</p>';
+  const adminRequests=API_MODE?(db.adminRequests||[]):db.requests;
   document.getElementById("adminRequests").innerHTML=
-    db.requests.length?db.requests.map(r=>reqCard(r,false)).join(""):'<p class="muted">لا توجد طلبات بعد.</p>';
-  document.getElementById("stReq").textContent=db.requests.length;
-  document.getElementById("stProv").textContent=db.providers.length;
-  document.getElementById("stQuotes").textContent=db.quotes.length;
+    adminRequests.length?adminRequests.map(r=>reqCard(r,false)).join(""):'<p class="muted">'+(API_MODE&&!adminToken?'ادخل رمز الإدارة لعرض كل الطلبات.':'لا توجد طلبات بعد.')+'</p>';
+  document.getElementById("stReq").textContent=API_MODE&&db.adminCounts?db.adminCounts.requests:db.requests.length;
+  document.getElementById("stProv").textContent=API_MODE&&db.adminCounts?db.adminCounts.providers:db.providers.length;
+  document.getElementById("stQuotes").textContent=API_MODE&&db.adminCounts?db.adminCounts.quotes:db.quotes.length;
   document.getElementById("maxProviders").value=String(db.settings.maxProviders);
 }
-render();
+render();refreshRemote();
 
 /* التثبيت على الجوال */
 let deferred=null;

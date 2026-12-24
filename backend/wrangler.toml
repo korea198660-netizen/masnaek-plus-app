@@ -1,0 +1,13 @@
+name = "masnaek-plus-api"
+main = "src/index.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://korea198660-netizen.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "masnaek-plus"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
