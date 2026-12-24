@@ -829,7 +829,7 @@ export default {
       if (request.method === "POST" && path === "/api/requests") {
         await assertRateLimit(env, request, "request_create", 30, 60);
         const customer = await customerAuth(request, env);
-        const body = await bodyJson(request); requireFields(body, ["type", "category", "description"]);
+        const body = await bodyJson(request); requireFields(body, ["type", "category", "description", "district"]);
         if (!TYPES.has(body.type) || !CATEGORIES.has(body.category)) throw new HttpError(400, "نوع الطلب أو التخصص مو صالح");
         const photo = clean(body.photoDataUrl, 900_000);
         if (photo && !/^data:image\/(png|jpeg|jpg|webp);base64,/.test(photo)) throw new HttpError(400, "صيغة الصورة مو مدعومة");
@@ -1365,7 +1365,7 @@ export default {
         if (request.method === "GET" && path === "/api/admin/overview") {
           let providers;
           try {
-            providers = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,created_at,cr_number,portfolio_url,service_areas,verification_status,verified_at
+            providers = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,created_at,cr_number,portfolio_url,service_areas,verification_status,verified_at,account_activated
               FROM providers ORDER BY approved ASC, created_at DESC LIMIT 500`).all();
           } catch {
             providers = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo,created_at FROM providers ORDER BY approved ASC, created_at DESC LIMIT 500").all();

@@ -131,6 +131,8 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
 .maintenance-box label{margin-top:0;font-size:15px;color:var(--brand)}
 .maintenance-box .chip{flex:1;text-align:center;font-size:15px}
 .maintenance-fee{font-weight:700;color:var(--brand);background:#eef3f4;border-radius:12px;padding:10px 12px;margin:8px 0 0}
+.filterbar{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:12px 0}.filterbar label{margin-top:0}@media(max-width:640px){.filterbar{grid-template-columns:1fr}}
+.quality{height:10px;background:#e8eeee;border-radius:99px;overflow:hidden;margin:8px 0}.quality i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#2e9e62);transition:width .25s}
 </style>
 </head>
 <body>
@@ -208,6 +210,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <p class="muted" id="couponMsg"></p>
       <label for="reqPhoto">ارفق صورة (اختياري)</label>
       <input type="file" id="reqPhoto" accept="image/*">
+      <div aria-live="polite"><b id="reqQualityText">جودة الطلب: اكتب الوصف والمقاسات والحي حتى تجيك عروض أدق</b><div class="quality" aria-hidden="true"><i id="reqQualityBar" style="width:15%"></i></div></div>
       <p class="muted" id="reqHelp">بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً. لا تكتب اسمك أو رقم جوالك أو روابط تواصل داخل وصف الطلب أو المقاسات. وكل ما كان الوصف والمقاسات أوضح، صارت العروض أدق.</p>
       <button class="btn accent block" id="sendReq">أرسل الطلب واستقبل العروض</button>
     </div>
@@ -247,6 +250,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
     </div>
     <div class="card">
       <h2>طلباتي</h2>
+      <label for="quoteSort">رتّب العروض حسب</label><select id="quoteSort"><option value="price">الأقل سعراً</option><option value="rating">الأعلى تقييماً</option><option value="completed">الأكثر شغلاً مكتملاً</option><option value="verified">الموثق أولاً</option></select>
       <div id="myRequests"><p class="muted">ما عندك طلبات للحين. ابدأ بطلب واحد واضح وراح تظهر عروضه هنا.</p></div>
     </div>
     <div class="card" id="supportCard">
@@ -461,7 +465,15 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
     </div>
     <div class="card admin-protected" data-admin-perm="providers">
       <h2>اعتماد المزودين</h2>
+      <p class="muted">ابحث وفلتر حتى توصل للمزود بسرعة. الاعتماد والتوثيق والتفعيل ثلاث حالات منفصلة، ولا توصله الطلبات إلا إذا كان معتمداً ومفعّلاً.</p>
+      <div class="filterbar">
+        <div><label for="adminProviderSearch">بحث بالاسم أو الجوال أو الحي</label><input id="adminProviderSearch" type="search" placeholder="اكتب للبحث"></div>
+        <div><label for="adminProviderCat">التخصص</label><select id="adminProviderCat"><option value="">كل التخصصات</option><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select></div>
+        <div><label for="adminProviderStatus">الحالة</label><select id="adminProviderStatus"><option value="">كل الحالات</option><option value="pending">بانتظار الاعتماد</option><option value="approved">معتمد</option><option value="verified">موثق</option><option value="unverified">غير موثق</option><option value="inactive">غير مفعّل</option><option value="active">مفعّل</option></select></div>
+      </div>
+      <p class="muted" id="adminProviderCount" role="status" aria-live="polite"></p>
       <div id="adminProviders"></div>
+      <button class="btn ghost block hidden" id="adminProvidersMore" type="button">اعرض المزيد من المزودين</button>
     </div>
     <div class="card admin-protected" data-admin-perm="requests">
       <h2>كل الطلبات</h2>
@@ -630,7 +642,7 @@ async function refreshRemote(){
       db.adminMaintenanceContracts=admin.maintenanceContracts||[];db.adminMaintenanceVisits=admin.maintenanceVisits||[];
       if(admin.maintenanceSettings)db.maintenanceSettings=admin.maintenanceSettings;
       db.adminEvents=admin.events||[];db.adminErrors=admin.errors||[];db.adminNotifications=admin.adminNotifications||[];db.paymentLink=admin.paymentLink||"";
-      db.adminProviders=(admin.providers||[]).map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق"}));
+      db.adminProviders=(admin.providers||[]).map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق",accountActivated:p.account_activated==null?true:!!p.account_activated}));
       db.adminRequests=(admin.requests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeStatus:r.visitFeeStatus,responseDueAt:r.responseDueAt,firstQuoteAt:r.firstQuoteAt,finalAmount:r.finalAmount,amountStatus:r.amountStatus}));
       db.settings.maxProviders=Number(admin.maxProviders)===6?6:12;remoteSettingsLoaded=true;
       if(admin.account){adminAccount=admin.account;sessionStorage.setItem("masnaek-admin-account",JSON.stringify(adminAccount))}
@@ -712,11 +724,25 @@ document.getElementById("reqPhoto").addEventListener("change",e=>{
     canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
     canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
     photoData=canvas.toDataURL("image/jpeg",0.78);URL.revokeObjectURL(url);
-    toast("جهزنا الصورة وضغطناها للإرسال");
+    toast("جهزنا الصورة وضغطناها للإرسال");updateRequestQuality();
   };
   img.onerror=()=>{URL.revokeObjectURL(url);toast("ما قدرنا نقرأ الصورة، جرّب صورة ثانية")};
   img.src=url;
 });
+function updateRequestQuality(){
+  const desc=document.getElementById("reqDesc").value.trim();
+  const size=document.getElementById("reqSize").value.trim();
+  const district=getDistrict("req");
+  const photo=!!photoData;
+  let score=15;if(desc.length>=20)score+=35;else if(desc)score+=20;if(size)score+=20;if(district)score+=20;if(photo)score+=10;
+  const bar=document.getElementById("reqQualityBar"),text=document.getElementById("reqQualityText");
+  if(bar)bar.style.width=Math.min(100,score)+"%";
+  if(text)text.textContent=score>=90?"جودة الطلب: ممتازة، التفاصيل واضحة للمزودين":score>=65?"جودة الطلب: زينة، وكل ما زادت التفاصيل صارت العروض أدق":"جودة الطلب: اكتب الوصف والمقاسات والحي حتى تجيك عروض أدق";
+}
+["reqDesc","reqSize","reqDistrictSel","reqDistrictOther"].forEach(id=>{const el=document.getElementById(id);if(el){el.addEventListener("input",updateRequestQuality);el.addEventListener("change",updateRequestQuality)}});
+document.getElementById("quoteSort").addEventListener("change",render);
+["adminProviderSearch","adminProviderCat","adminProviderStatus"].forEach(id=>{const el=document.getElementById(id);if(el){el.addEventListener("input",()=>{window.adminProviderLimit=60;render()});el.addEventListener("change",()=>{window.adminProviderLimit=60;render()})}});
+document.getElementById("adminProvidersMore").addEventListener("click",()=>{window.adminProviderLimit=(window.adminProviderLimit||60)+60;render()});
 document.getElementById("sendReq").addEventListener("click",async()=>{
   if(!validateCoupon(false)){document.getElementById("reqCoupon").value="";toast("الكوبون مو صالح، كمّلنا طلبك بدونه")}
   if(API_MODE){
@@ -933,7 +959,14 @@ document.getElementById("maxProviders").addEventListener("change",async e=>{
 
 /* العرض */
 function reqCard(r,forCustomer){
-  const quotes=db.quotes.filter(q=>q.reqId===r.id);
+  const quoteSort=(document.getElementById("quoteSort")||{}).value||"price";
+  const quotes=db.quotes.filter(q=>q.reqId===r.id).slice().sort((a,b)=>{
+    if(r.chosenQuoteId){if(a.id===r.chosenQuoteId)return -1;if(b.id===r.chosenQuoteId)return 1}
+    if(quoteSort==="rating")return (Number(b.ratingAverage||0)-Number(a.ratingAverage||0))||(Number(a.price||0)-Number(b.price||0));
+    if(quoteSort==="completed")return (Number(b.completedJobs||0)-Number(a.completedJobs||0))||(Number(a.price||0)-Number(b.price||0));
+    if(quoteSort==="verified")return (Number(!!b.verified)-Number(!!a.verified))||(Number(a.price||0)-Number(b.price||0));
+    return Number(a.price||0)-Number(b.price||0);
+  });
   let h='<div class="item"><div class="row" style="align-items:center"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3>'+
     '<span class="tag '+(r.status==="مكتمل"?"done":"wait")+'">'+esc(r.status)+'</span>'+
     (r.demo?' <span class="tag demo">تجريبي</span>':"")+'</div>'+
@@ -1044,16 +1077,36 @@ function render(){
       '<div class="muted">'+esc(p.district||"")+'</div></div>').join("")
                        :'<p class="muted">ما فيه مزودين مسجّلين للحين. خلّك أول مزود معتمد بتخصصك.</p>';
   const adminProviders=API_MODE?(db.adminProviders||[]):db.providers;
+  const providerQuery=((document.getElementById("adminProviderSearch")||{}).value||"").trim().toLowerCase();
+  const providerCat=(document.getElementById("adminProviderCat")||{}).value||"";
+  const providerStatus=(document.getElementById("adminProviderStatus")||{}).value||"";
+  const filteredProviders=adminProviders.filter(p=>{
+    const hay=[p.name,p.phone,p.district,p.cat,p.serviceAreas].join(" ").toLowerCase();
+    if(providerQuery&&!hay.includes(providerQuery))return false;
+    if(providerCat&&p.cat!==providerCat)return false;
+    if(providerStatus==="pending"&&p.approved)return false;
+    if(providerStatus==="approved"&&!p.approved)return false;
+    if(providerStatus==="verified"&&p.verificationStatus!=="موثق")return false;
+    if(providerStatus==="unverified"&&p.verificationStatus==="موثق")return false;
+    if(providerStatus==="inactive"&&p.accountActivated!==false)return false;
+    if(providerStatus==="active"&&p.accountActivated===false)return false;
+    return true;
+  });
+  const visibleProviders=filteredProviders.slice(0,window.adminProviderLimit||60);
+  const providerCount=document.getElementById("adminProviderCount");
+  if(providerCount)providerCount.textContent=adminProviders.length?("ظاهر "+visibleProviders.length+" من "+filteredProviders.length+" مزود مطابق، من أصل "+adminProviders.length):"";
+  const providerMore=document.getElementById("adminProvidersMore");
+  if(providerMore)providerMore.classList.toggle("hidden",visibleProviders.length>=filteredProviders.length);
   document.getElementById("adminProviders").innerHTML=
-    adminProviders.length?adminProviders.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span> '+
+    visibleProviders.length?visibleProviders.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span> '+
       (p.approved?'<span class="tag done">معتمد</span>':'<span class="tag wait">بانتظار الاعتماد</span>')+
-      (p.demo?' <span class="tag demo">تجريبي</span>':"")+' <span class="tag '+(p.verificationStatus==="موثق"?"done":"wait")+'">'+esc(p.verificationStatus||"غير موثق")+'</span>'+
+      (p.demo?' <span class="tag demo">تجريبي</span>':"")+' <span class="tag '+(p.verificationStatus==="موثق"?"done":"wait")+'">'+esc(p.verificationStatus||"غير موثق")+'</span> '+(p.accountActivated===false?'<span class="tag wait">غير مفعّل</span>':'<span class="tag done">مفعّل</span>')+
       '<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+(p.serviceAreas?" · "+esc(p.serviceAreas):"")+'</div>'+
       '<div class="muted">'+(p.crNumber?"السجل: "+esc(p.crNumber):"بدون سجل تجاري")+(p.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(safeHttpsUrl(p.portfolioUrl))+'">صور الأعمال</a>':"")+'</div></div>'+
       '<div><button class="btn small '+(p.approved?"ghost":"green")+'" onclick="approveProvider(\''+p.id+'\','+(!p.approved)+')">'+(p.approved?"إيقاف":"اعتماد")+'</button> '+
       '<button type="button" class="btn small ghost" onclick="verifyProvider(\''+p.id+'\',\''+(p.verificationStatus==="موثق"?"مرفوض":"موثق")+'\')">'+(p.verificationStatus==="موثق"?"إلغاء التوثيق":"توثيق")+'</button> '+
       '<button type="button" class="btn small ghost" onclick="issueProviderActivation(\''+p.id+'\')">رمز تفعيل الحساب</button></div></div>').join("")
-                       :'<p class="muted">'+(API_MODE&&!adminSession?'سجّل دخولك للإدارة حتى تشوف المزودين وتعتمدهم.':'ما فيه مزودين للحين.')+'</p>';
+                       :'<p class="muted">'+(API_MODE&&!adminSession?'سجّل دخولك للإدارة حتى تشوف المزودين وتعتمدهم.':(adminProviders.length?'ما فيه مزود يطابق البحث أو الفلتر. جرّب كلمة ثانية أو امسح الفلاتر.':'ما فيه مزودين للحين.'))+'</p>';
   const adminRequests=API_MODE?(db.adminRequests||[]):db.requests;
   document.getElementById("adminRequests").innerHTML=
     adminRequests.length?adminRequests.map(r=>reqCard(r,false)).join(""):'<p class="muted">'+(API_MODE&&!adminSession?'سجّل دخولك للإدارة حتى تشوف كل الطلبات.':'ما فيه طلبات للحين.')+'</p>';

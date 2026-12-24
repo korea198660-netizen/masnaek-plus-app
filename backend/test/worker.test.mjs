@@ -472,6 +472,8 @@ assert.equal(r.status, 200);
 
 // تفعيل مزود مستورد برمز من الإدارة، ولا دعوة قبل التفعيل
 {
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
+  assert.equal(r.data.providers.some(p => p.account_activated === 0), true);
   const importedId = sqlite.prepare("SELECT id,phone,category FROM providers WHERE account_activated=0 LIMIT 1").get();
   assert.ok(importedId);
   r = await call(`/api/admin/providers/${importedId.id}/activation-code`, { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
