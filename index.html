@@ -163,7 +163,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
         <button class="btn ghost" id="heroProvider" type="button">أنا مزود خدمة</button>
       </div>
       <div class="cats" aria-label="التخصصات"><span>حديد</span><span>ألومنيوم</span><span>خشب</span><span>زجاج</span><span>ستانلس ستيل</span></div>
-      <div class="trust"><span>لين 12 مزوداً لكل طلب</span><span>بياناتك مخفية لين تختار</span><span>مزودين معتمدين من الإدارة</span><span>دعم على واتساب</span></div>
+      <div class="trust"><span id="maxProvidersTrust">لين 12 مزوداً لكل طلب</span><span>بياناتك مخفية لين تختار</span><span>مزودين معتمدين من الإدارة</span><span>دعم على واتساب</span></div>
     </div>
     <div id="homeAds" aria-label="إعلانات"></div>
     <div class="card hidden" id="customerAccountBar"><b>حسابك كعميل</b><p class="muted" id="customerAccountText"></p><button class="btn ghost" id="customerLogout" type="button">سجّل خروج العميل من هالجهاز</button></div>
@@ -412,7 +412,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <p class="muted">بدون رابط دفع، الفواتير تُحصّل يدوياً أو بتحويل وتُعلّم «مدفوعة» من هنا. لا توجد بوابة دفع مفترضة.</p>
       <div class="row"><button class="btn ghost" id="exportJson" type="button">نزّل نسخة احتياطية JSON</button><button class="btn ghost" id="exportCsv" type="button">نزّل الطلبات والمزودين والفواتير CSV</button></div></div>
       <div class="admin-owner-only"><label for="maxProviders">أقصى عدد مزودين لكل طلب (تسعير أعمى)</label>
-      <select id="maxProviders"><option value="6">6 مزودين</option><option value="12">12 مزوداً</option></select>
+      <select id="maxProviders"><option value="6">6 مزودين</option><option value="12" selected>12 مزوداً</option></select>
       <p class="muted">كل ما قلّ العدد، زادت فرصة كل مزود يفوز بالطلب.</p></div>
     </div>
     <div class="card admin-protected" data-admin-perm="ads">
@@ -535,7 +535,10 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
 const KEY="masnaek-plus-demo-v1";
 let db=load();
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
-function fresh(){return{requests:[],providers:[],quotes:[],settings:{maxProviders:6},seq:1000}}
+function fresh(){return{requests:[],providers:[],quotes:[],settings:{maxProviders:12},seq:1000}}
+let remoteSettingsLoaded=false;
+function currentMaxProviders(){const value=Number(db&&db.settings&&db.settings.maxProviders);return API_MODE&&!remoteSettingsLoaded?12:(value===6?6:12)}
+function updateMaxProvidersText(){const el=document.getElementById("maxProvidersTrust");if(!el)return;const value=currentMaxProviders();el.textContent=(localStorage.getItem("masnaek-lang")==="en"?"Up to "+value+" providers per request":"لين "+value+" مزوداً لكل طلب")}
 function save(){localStorage.setItem(KEY,JSON.stringify(db))}
 const API_BASE=String(window.MASNAEK_API_BASE||"").replace(/\/$/,"");
 const API_MODE=!!API_BASE;
@@ -586,7 +589,7 @@ async function refreshRemote(){
     if(!current())return;
     if(data.invalidCustomerSession){customerToken="";localStorage.removeItem("masnaek-customer-token")}
     if(data.invalidProviderSession){providerToken="";localStorage.removeItem("masnaek-provider-token")}
-    db.settings.maxProviders=data.maxProviders||6;
+    db.settings.maxProviders=Number(data.maxProviders)===6?6:12;remoteSettingsLoaded=true;
     db.advertisements=data.advertisements||[];db.maintenanceSettings=data.maintenanceSettings||null;
     db.maintenancePlans=data.maintenancePlans||[];db.customerMaintenanceContracts=data.customerMaintenanceContracts||[];
     db.providerMaintenanceContracts=data.providerMaintenanceContracts||[];
@@ -629,7 +632,7 @@ async function refreshRemote(){
       db.adminEvents=admin.events||[];db.adminErrors=admin.errors||[];db.adminNotifications=admin.adminNotifications||[];db.paymentLink=admin.paymentLink||"";
       db.adminProviders=(admin.providers||[]).map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق"}));
       db.adminRequests=(admin.requests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeStatus:r.visitFeeStatus,responseDueAt:r.responseDueAt,firstQuoteAt:r.firstQuoteAt,finalAmount:r.finalAmount,amountStatus:r.amountStatus}));
-      db.settings.maxProviders=admin.maxProviders;
+      db.settings.maxProviders=Number(admin.maxProviders)===6?6:12;remoteSettingsLoaded=true;
       if(admin.account){adminAccount=admin.account;sessionStorage.setItem("masnaek-admin-account",JSON.stringify(adminAccount))}
       if(isAdminOwner()){
         try{const accounts=await api("/api/admin/accounts");db.adminAccounts=accounts.accounts||[];db.adminAccountsAudit=accounts.audit||[]}catch(e){db.adminAccounts=[];db.adminAccountsAudit=[]}
@@ -1057,7 +1060,7 @@ function render(){
   document.getElementById("stReq").textContent=API_MODE&&db.adminCounts?db.adminCounts.requests:db.requests.length;
   document.getElementById("stProv").textContent=API_MODE&&db.adminCounts?db.adminCounts.providers:db.providers.length;
   document.getElementById("stQuotes").textContent=API_MODE&&db.adminCounts?db.adminCounts.quotes:db.quotes.length;
-  document.getElementById("maxProviders").value=String(db.settings.maxProviders);
+  document.getElementById("maxProviders").value=String(currentMaxProviders());updateMaxProvidersText();
   renderNotifications("customerNotifications",db.customerNotifications||[]);
   renderNotifications("providerNotifications",db.providerNotifications||[]);
   renderNotifications("adminNotifications",db.adminNotifications||[]);
@@ -1638,7 +1641,7 @@ const EN={
 "أنا مزود معتمد":"I am an approved provider","المزودون المسجّلون":"Registered providers",
 "لوحة الإدارة":"Admin dashboard","طلب":"Requests","مزود":"Providers","عرض سعر":"Quotes",
 "أقصى عدد مزودين لكل طلب (تسعير أعمى)":"Maximum providers per request (blind quoting)",
-"6 مزودين":"6 providers","12 مزود":"12 providers",
+"6 مزودين":"6 providers","12 مزوداً":"12 providers",
 "كل ما قلّ العدد، زادت فرصة كل مزود يفوز بالطلب.":"Fewer providers means a better win chance for each provider.",
 "اعتماد المزودين":"Provider approvals","كل الطلبات":"All requests","البيانات التجريبية":"Demo data",
 "البيانات التجريبية واضحة وموسومة، وتقدر تحذفها بضغطة وحدة.":"Demo data is clearly marked and can be deleted in one tap.",
@@ -1722,7 +1725,7 @@ function applyTranslations(){
     if(!el.dataset.phAr)el.dataset.phAr=el.placeholder;
     el.placeholder=lang==="en"?(PH[el.dataset.phAr]||el.dataset.phAr):el.dataset.phAr;
   });
-  refreshRefShare();
+  refreshRefShare();updateMaxProvidersText();
 }
 document.getElementById("langBtn").addEventListener("click",()=>{
   lang=lang==="en"?"ar":"en";localStorage.setItem("masnaek-lang",lang);

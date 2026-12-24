@@ -317,8 +317,8 @@ async function assertAdminLoginNotRateLimited(env, request, usernameNorm) {
 }
 async function maxProviders(env) {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key='max_providers'").first();
-  const value = Number(row?.value || 6);
-  return value === 12 ? 12 : 6;
+  const value = Number(row?.value || 12);
+  return value === 6 ? 6 : 12;
 }
 async function inviteProviders(env, requestRow) {
   const limit = await maxProviders(env);
@@ -727,8 +727,7 @@ export default {
       assertAllowedOrigin(request, env);
       if (!env.DB) throw new HttpError(503, "قاعدة البيانات ما ارتبطت للحين");
       if (request.method === "GET" && path === "/health") {
-        const row = await env.DB.prepare("SELECT value FROM settings WHERE key='max_providers'").first();
-        return json({ ok: true, service: "masnaek-plus-api", database: "connected", maxProviders: Number(row?.value || 6) }, 200, origin);
+        return json({ ok: true, service: "masnaek-plus-api", database: "connected", maxProviders: await maxProviders(env) }, 200, origin);
       }
       if (request.method === "GET" && path === "/api/bootstrap") {
         const result = { ok: true, maxProviders: await maxProviders(env), paymentLink: "",
