@@ -230,6 +230,30 @@ assert.ok(r.data.backup.tables.invoices.length >= 1);
   const imported = sqlite.prepare(`SELECT COUNT(*) AS n FROM providers
     WHERE approved=0 AND is_demo=0 AND verification_status='بانتظار التوثيق'`).get();
   assert.equal(imported.n, 123);
+  // لوحة الإدارة ترى المعلّقين كلهم (لا فلتر approved)، حتى مع رموز عميل/مزود قديمة مرافقة.
+  r = await call("/api/admin/login", { method: "POST", body: JSON.stringify({ username: "admin@example.com", password: "new correct horse battery" }) });
+  assert.equal(r.status, 200); adminSession = r.data.sessionToken;
+  r = await call("/api/admin/overview", { headers: {
+    "x-admin-session": adminSession,
+    authorization: "Bearer stale-customer-token",
+    "x-provider-token": "stale-provider-token",
+  } });
+  assert.equal(r.status, 200);
+  const pending = r.data.providers.filter((p) => !p.approved && !p.is_demo && p.verification_status === "بانتظار التوثيق");
+  assert.equal(pending.length, 123);
+  assert.equal(r.data.counts.pending_providers, 123);
+  assert.ok(r.data.providers.length >= 124);
+  // bootstrap بجلسات منتهية ينجح كزائر ويعلّم الرموز للمسح بدل كسر اللوحة ببانر انقطاع.
+  r = await call("/api/bootstrap", { headers: {
+    authorization: "Bearer stale-customer-token",
+    "x-provider-token": "stale-provider-token",
+  } });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.invalidCustomerSession, true);
+  assert.equal(r.data.invalidProviderSession, true);
+  assert.equal(r.data.customer, null);
+  assert.equal(r.data.provider, null);
+  assert.equal(JSON.stringify(r.data).includes("0510000000"), false);
 }
 
 r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-token": env.ADMIN_TOKEN }, body: JSON.stringify({ maxProviders: 12 }) });

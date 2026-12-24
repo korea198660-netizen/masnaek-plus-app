@@ -436,19 +436,32 @@ export default {
       if (request.method === "GET" && path === "/api/bootstrap") {
         const result = { ok: true, maxProviders: await maxProviders(env), paymentLink: await settingValue(env, "payment_link", ""),
           customer: null, provider: null, customerRequests: [], providerRequests: [],
-          customerNotifications: [], providerNotifications: [], providerInvoices: [], supportTickets: [] };
+          customerNotifications: [], providerNotifications: [], providerInvoices: [], supportTickets: [],
+          invalidCustomerSession: false, invalidProviderSession: false };
         if (bearer(request)) {
-          result.customer = await customerAuth(request, env);
-          result.customerRequests = await customerRequests(env, result.customer.id);
-          result.customerNotifications = await listNotifications(env, "customer", result.customer.id);
-          result.supportTickets = await myTickets(env, "customer", result.customer.id);
+          try {
+            result.customer = await customerAuth(request, env);
+            result.customerRequests = await customerRequests(env, result.customer.id);
+            result.customerNotifications = await listNotifications(env, "customer", result.customer.id);
+            result.supportTickets = await myTickets(env, "customer", result.customer.id);
+          } catch (e) {
+            // جلسة عميل قديمة/محذوفة لا تكسر bootstrap ولا لوحة الإدارة؛
+            // الواجهة تمسح الرمز المنتهي وتكمل كزائر.
+            if (!(e instanceof HttpError) || e.status !== 401) throw e;
+            result.invalidCustomerSession = true;
+          }
         }
         if (request.headers.get("x-provider-token")) {
-          result.provider = await providerAuth(request, env);
-          result.providerRequests = await providerRequests(env, result.provider);
-          result.providerNotifications = await listNotifications(env, "provider", result.provider.id);
-          result.providerInvoices = await providerInvoices(env, result.provider.id);
-          if (!result.supportTickets.length) result.supportTickets = await myTickets(env, "provider", result.provider.id);
+          try {
+            result.provider = await providerAuth(request, env);
+            result.providerRequests = await providerRequests(env, result.provider);
+            result.providerNotifications = await listNotifications(env, "provider", result.provider.id);
+            result.providerInvoices = await providerInvoices(env, result.provider.id);
+            if (!result.supportTickets.length) result.supportTickets = await myTickets(env, "provider", result.provider.id);
+          } catch (e) {
+            if (!(e instanceof HttpError) || e.status !== 401) throw e;
+            result.invalidProviderSession = true;
+          }
         }
         return json(result, 200, origin);
       }
@@ -672,9 +685,9 @@ export default {
           let providers;
           try {
             providers = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,created_at,cr_number,portfolio_url,service_areas,verification_status,verified_at
-              FROM providers ORDER BY created_at DESC LIMIT 200`).all();
+              FROM providers ORDER BY approved ASC, created_at DESC LIMIT 500`).all();
           } catch {
-            providers = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo,created_at FROM providers ORDER BY created_at DESC LIMIT 200").all();
+            providers = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo,created_at FROM providers ORDER BY approved ASC, created_at DESC LIMIT 500").all();
           }
           const [requests, counts] = await Promise.all([
             env.DB.prepare(`SELECT r.*,c.name AS customer_name,c.phone AS customer_phone,
@@ -686,6 +699,7 @@ export default {
               (SELECT COUNT(*) FROM requests WHERE chosen_quote_id IS NOT NULL) AS chosen,
               (SELECT COUNT(*) FROM requests WHERE status='مكتمل') AS completed,
               (SELECT COUNT(*) FROM providers WHERE approved=1) AS approved_providers,
+              (SELECT COUNT(*) FROM providers WHERE approved=0) AS pending_providers,
               (SELECT COALESCE(AVG(stars),0) FROM ratings) AS avg_rating,
               (SELECT COUNT(*) FROM ratings) AS ratings`).first(),
           ]);

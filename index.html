@@ -426,10 +426,12 @@ async function api(path,options={}){
 }
 async function apiInner(path,options={}){
   const headers={"content-type":"application/json",...(options.headers||{})};
-  const adminAuthPath=["/api/admin/setup","/api/admin/login","/api/admin/auth/status"].includes(path);
-  if(customerToken&&!adminAuthPath)headers.authorization="Bearer "+customerToken;
-  if(providerToken&&!adminAuthPath)headers["x-provider-token"]=providerToken;
-  if(adminSession&&path!=="/api/admin/setup"&&path!=="/api/admin/login")headers["x-admin-session"]=adminSession;
+  const adminPath=path.startsWith("/api/admin/");
+  // رموز العميل/المزود لا تُرسل أبداً لطلبات الإدارة، وجلسة الإدارة لا تُرسل لغيرها؛
+  // جلسة قديمة من دور ثانٍ لا تلوّث تحميل اللوحة.
+  if(customerToken&&!adminPath)headers.authorization="Bearer "+customerToken;
+  if(providerToken&&!adminPath)headers["x-provider-token"]=providerToken;
+  if(adminSession&&adminPath&&path!=="/api/admin/setup"&&path!=="/api/admin/login")headers["x-admin-session"]=adminSession;
   let res;
   try{res=await fetch(API_BASE+path,{...options,headers})}
   catch(e){const err=new Error("ما قدرنا نوصل للخادم، تأكد من الاتصال وحاول مرة ثانية");err.code="NETWORK_ERROR";throw err}
@@ -441,17 +443,18 @@ async function apiInner(path,options={}){
   }
   return data;
 }
+let refreshSeq=0;
 async function refreshRemote(){
   if(!API_MODE){document.getElementById("dbStatus").textContent="وضع تجربة على هالجهاز بس: قاعدة البيانات المشتركة ما ارتبطت للحين";return}
+  const seq=++refreshSeq;
+  const current=()=>seq===refreshSeq;
+  let connected=false,lastError=null;
+  // bootstrap مستقل: فشله أو جلسة عميل/مزود منتهية لا يمنع تحميل لوحة الإدارة.
   try{
-    let data;
-    try{data=await api("/api/bootstrap")}
-    catch(e){
-      if(e.status!==401||(!customerToken&&!providerToken))throw e;
-      customerToken="";providerToken="";
-      localStorage.removeItem("masnaek-customer-token");localStorage.removeItem("masnaek-provider-token");
-      data=await api("/api/bootstrap");
-    }
+    let data=await api("/api/bootstrap");
+    if(!current())return;
+    if(data.invalidCustomerSession){customerToken="";localStorage.removeItem("masnaek-customer-token")}
+    if(data.invalidProviderSession){providerToken="";localStorage.removeItem("masnaek-provider-token")}
     db.settings.maxProviders=data.maxProviders||6;
     db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[]}));
     db.quotes=[];
@@ -461,31 +464,48 @@ async function refreshRemote(){
     db.customerNotifications=data.customerNotifications||[];db.providerNotifications=data.providerNotifications||[];
     db.providerInvoices=data.providerInvoices||[];db.supportTickets=data.supportTickets||[];db.paymentLink=data.paymentLink||"";
     maybeBrowserNotify([...(db.customerNotifications||[]),...(db.providerNotifications||[])]);
+    connected=true;
+  }catch(e){
+    if(!current())return;
+    lastError=e;
+    if(e.status===401&&(customerToken||providerToken)){
+      customerToken="";providerToken="";
+      localStorage.removeItem("masnaek-customer-token");localStorage.removeItem("masnaek-provider-token");
+    }
+  }
+  // حالة الإدارة ونظرتها مستقلتان عن bootstrap وجلسات العميل/المزود.
+  try{
+    const auth=await api("/api/admin/auth/status");
+    if(!current())return;
+    adminSetupRequired=!!auth.setupRequired;
+    if(auth.authenticated&&auth.username){adminUsername=auth.username;sessionStorage.setItem("masnaek-admin-username",adminUsername)}
+    else if(adminSession){adminSession="";adminUsername="";sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username")}
+    connected=true;
+  }catch(e){if(!current())return;lastError=e}
+  if(adminSession){
     try{
-      const auth=await api("/api/admin/auth/status");
-      adminSetupRequired=!!auth.setupRequired;
-      if(auth.authenticated&&auth.username){adminUsername=auth.username;sessionStorage.setItem("masnaek-admin-username",adminUsername)}
-      else if(adminSession){adminSession="";adminUsername="";sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username")}
-    }catch(e){adminSetupRequired=false}
-    if(adminSession){
-      try{
-        const admin=await api("/api/admin/overview");
-        db.adminCounts=admin.counts;db.adminMetrics=admin.metrics||admin.counts;db.adminInvoices=admin.invoices||[];db.adminTickets=admin.tickets||[];
-        db.adminEvents=admin.events||[];db.adminErrors=admin.errors||[];db.adminNotifications=admin.adminNotifications||[];db.paymentLink=admin.paymentLink||"";
-        db.adminProviders=admin.providers.map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق"}));
-        db.adminRequests=admin.requests.map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount}));
-        db.settings.maxProviders=admin.maxProviders;
-      }catch(e){
+      const admin=await api("/api/admin/overview");
+      if(!current())return;
+      db.adminCounts=admin.counts;db.adminMetrics=admin.metrics||admin.counts;db.adminInvoices=admin.invoices||[];db.adminTickets=admin.tickets||[];
+      db.adminEvents=admin.events||[];db.adminErrors=admin.errors||[];db.adminNotifications=admin.adminNotifications||[];db.paymentLink=admin.paymentLink||"";
+      db.adminProviders=(admin.providers||[]).map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق"}));
+      db.adminRequests=(admin.requests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount}));
+      db.settings.maxProviders=admin.maxProviders;
+      connected=true;lastError=null;
+    }catch(e){
+      if(!current())return;
+      lastError=e;
+      if(e.status===401){
         adminSession="";adminUsername="";sessionStorage.removeItem("masnaek-admin-session");sessionStorage.removeItem("masnaek-admin-username");
         db.adminCounts=null;db.adminProviders=[];db.adminRequests=[];db.adminMetrics=null;db.adminInvoices=[];db.adminTickets=[];db.adminEvents=[];db.adminErrors=[];db.adminNotifications=[];
       }
-    }else{db.adminCounts=null;db.adminProviders=[];db.adminRequests=[];db.adminMetrics=null;db.adminInvoices=[];db.adminTickets=[];db.adminEvents=[];db.adminErrors=[];db.adminNotifications=[]}
-    document.getElementById("dbStatus").textContent="قاعدة البيانات المشتركة متصلة";
-    document.getElementById("adminDbNote").textContent="الطلبات والعروض محفوظة بقاعدة بيانات مشتركة وتوصل بين الأجهزة. البيانات التجريبية موسومة وتقدر الإدارة تحذفها.";
-  }catch(e){
-    document.getElementById("dbStatus").textContent="ما قدرنا نتصل بقاعدة البيانات المشتركة";
-    toast(e.message);
-  }
+      // خطأ مؤقت غير 401 لا يمسح قائمة مزودين محملة ولا يدّعي أنها فارغة.
+    }
+  }else{db.adminCounts=null;db.adminProviders=[];db.adminRequests=[];db.adminMetrics=null;db.adminInvoices=[];db.adminTickets=[];db.adminEvents=[];db.adminErrors=[];db.adminNotifications=[]}
+  if(!current())return;
+  document.getElementById("dbStatus").textContent=connected?"قاعدة البيانات المشتركة متصلة":"ما قدرنا نتصل بقاعدة البيانات المشتركة";
+  if(connected)document.getElementById("adminDbNote").textContent="الطلبات والعروض محفوظة بقاعدة بيانات مشتركة وتوصل بين الأجهزة. البيانات التجريبية موسومة وتقدر الإدارة تحذفها.";
+  else if(lastError)toast(lastError.message);
   render();
 }
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -766,7 +786,8 @@ function render(){
                        :'<p class="muted">ما فيه مزودين مسجّلين للحين. خلّك أول مزود معتمد بتخصصك.</p>';
   const adminProviders=API_MODE?(db.adminProviders||[]):db.providers;
   document.getElementById("adminProviders").innerHTML=
-    adminProviders.length?adminProviders.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span>'+
+    adminProviders.length?adminProviders.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span> '+
+      (p.approved?'<span class="tag done">معتمد</span>':'<span class="tag wait">بانتظار الاعتماد</span>')+
       (p.demo?' <span class="tag demo">تجريبي</span>':"")+' <span class="tag '+(p.verificationStatus==="موثق"?"done":"wait")+'">'+esc(p.verificationStatus||"غير موثق")+'</span>'+
       '<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+(p.serviceAreas?" · "+esc(p.serviceAreas):"")+'</div>'+
       '<div class="muted">'+(p.crNumber?"السجل: "+esc(p.crNumber):"بدون سجل تجاري")+(p.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(p.portfolioUrl)+'">صور الأعمال</a>':"")+'</div></div>'+
