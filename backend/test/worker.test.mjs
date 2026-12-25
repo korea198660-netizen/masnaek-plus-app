@@ -54,7 +54,7 @@ async function call(path, options = {}) {
 }
 
 let r = await call("/health");
-assert.equal(r.status, 200); assert.equal(r.data.maxProviders, 12); // اختيار أحمد الصريح في 24 ديسمبر 2026
+assert.equal(r.status, 200); assert.equal(r.data.maxProviders, 12); // قرار المالك الصريح في 24 ديسمبر 2026
 
 
 // حساب إدارة باسم مستخدم وكلمة سر: الإعداد الأول محمي برمز الاسترداد فقط
@@ -119,7 +119,7 @@ assert.equal(r.data.customer.phoneConfirmationMethod, "self_confirmed");
 const customerToken = r.data.token;
 
 r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
-  body: JSON.stringify({ type: "تصنيع", category: "حديد", description: "باب حديد", dimensions: "120×220", district: "النرجس" }) });
+  body: JSON.stringify({ type: "تصنيع", category: "حديد", description: "باب حديد", dimensions: "120×220", district: "النرجس", photoDataUrl: "data:image/jpeg;base64,/9j/2Q==" }) });
 assert.equal(r.status, 201); assert.equal(r.data.request.invited, 1);
 const requestId = r.data.request.id;
 
@@ -128,6 +128,23 @@ r = await call("/api/bootstrap", { headers: { "x-provider-token": providerToken 
 assert.equal(r.data.providerRequests.length, 1);
 assert.equal(JSON.stringify(r.data.providerRequests).includes("0502222222"), false);
 assert.equal(JSON.stringify(r.data.providerRequests).includes("عميل اختبار"), false);
+
+// الصورة ما تنرسل في القوائم؛ تنجاب عند الطلب لصاحب الطلب والمزود المدعو بس
+assert.equal(r.data.providerRequests[0].hasPhoto, true);
+assert.equal(r.data.providerRequests[0].photoDataUrl, "");
+r = await call(`/api/requests/${requestId}/photo`, { headers: { authorization: `Bearer ${customerToken}` } });
+assert.equal(r.status, 200); assert.ok(r.data.photoDataUrl.startsWith("data:image/jpeg"));
+r = await call(`/api/requests/${requestId}/photo`, { headers: { "x-provider-token": providerToken } });
+assert.equal(r.status, 200);
+r = await call(`/api/requests/${requestId}/photo`);
+assert.equal(r.status, 403);
+r = await call("/api/bootstrap?limit=1&offset=0", { headers: { authorization: `Bearer ${customerToken}` } });
+assert.equal(r.data.customerRequests.length, 1);
+assert.equal(r.data.customerRequests[0].hasPhoto, true);
+assert.equal(r.data.customerRequests[0].photoDataUrl, "");
+r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+  body: JSON.stringify({ type: "تصنيع", category: "حديد", description: "صورة كبيرة", district: "النرجس", photoDataUrl: "data:image/jpeg;base64," + "A".repeat(530000) }) });
+assert.equal(r.status, 413);
 
 r = await call("/api/quotes", { method: "POST", headers: { "x-provider-token": providerToken },
   body: JSON.stringify({ requestId, price: 1800, duration: "7 أيام", warranty: "سنة" }) });

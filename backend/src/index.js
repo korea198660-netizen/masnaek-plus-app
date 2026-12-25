@@ -1697,10 +1697,21 @@ async function importProvidersFromSheet(env) {
     `total=${counts.total};valid=${counts.valid};inserted=${counts.inserted}`);
   return counts;
 }
+const REQUEST_LIST_COLUMNS = `r.id,r.code,r.customer_id,r.request_type,r.category,r.description,r.dimensions,r.district,
+  (r.photo_data_url IS NOT NULL AND r.photo_data_url<>'') AS has_photo,
+  r.status,r.chosen_quote_id,r.is_demo,r.created_at,r.maintenance_urgency,r.visit_fee_amount,
+  r.visit_fee_deduct_on_completion,r.visit_fee_status,r.payment_mode,r.response_due_at,
+  r.emergency_sla_minutes,r.first_quote_at,r.chosen_at,r.completed_at,r.first_quote_escalated_at,
+  r.last_replacement_invited_at,r.final_amount,r.customer_confirmed_amount,r.provider_confirmed_amount,r.amount_status`;
+function pageParams(url) {
+  const limit = Math.min(100, Math.max(1, Number(url?.searchParams.get("limit")) || 50));
+  const offset = Math.min(10000, Math.max(0, Number(url?.searchParams.get("offset")) || 0));
+  return { limit, offset };
+}
 function publicRequest(r) {
   return {
     id: r.id, code: r.code, type: r.request_type, category: r.category, description: r.description,
-    dimensions: r.dimensions, district: r.district, photoDataUrl: r.photo_data_url || "",
+    dimensions: r.dimensions, district: r.district, photoDataUrl: "", hasPhoto: !!(r.has_photo ?? r.photo_data_url),
     status: r.status, chosenQuoteId: r.chosen_quote_id, demo: !!r.is_demo, createdAt: r.created_at,
     maintenanceUrgency: r.maintenance_urgency || "عادي", visitFeeAmount: r.visit_fee_amount || 0,
     visitFeeDeductOnCompletion: !!r.visit_fee_deduct_on_completion,
@@ -1713,12 +1724,17 @@ function publicRequest(r) {
     providerConfirmedAmount: r.provider_confirmed_amount, amountStatus: r.amount_status || "بانتظار التأكيد",
   };
 }
-async function customerRequests(env, customerId) {
-  const requests = await env.DB.prepare("SELECT * FROM requests WHERE customer_id=? ORDER BY created_at DESC LIMIT 100").bind(customerId).all();
-  const out = [];
-  for (const r of requests.results || []) {
-    const quotes = await env.DB.prepare(`
-      SELECT q.id,q.price,q.duration,q.warranty,q.is_demo,q.created_at,q.parts_amount,q.parts_margin_amount,q.parts_margin_percent,
+async function customerRequests(env, customerId, page = { limit: 50, offset: 0 }) {
+  const requests = await env.DB.prepare(
+    `SELECT ${REQUEST_LIST_COLUMNS} FROM requests r WHERE r.customer_id=? ORDER BY r.created_at DESC LIMIT ? OFFSET ?`
+  ).bind(customerId, page.limit, page.offset).all();
+  const rows = requests.results || [];
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const marks = ids.map(() => "?").join(",");
+  const [quotesRes, ratingsRes, messagesRes] = await Promise.all([
+    env.DB.prepare(`
+      SELECT q.request_id,q.id,q.price,q.duration,q.warranty,q.is_demo,q.created_at,q.parts_amount,q.parts_margin_amount,q.parts_margin_percent,
              CASE WHEN r.chosen_quote_id=q.id THEN p.name ELSE NULL END AS provider_name,
              CASE WHEN r.chosen_quote_id=q.id THEN p.phone ELSE NULL END AS provider_phone,
              CASE WHEN r.chosen_quote_id=q.id THEN p.district ELSE NULL END AS provider_district,
@@ -1730,62 +1746,74 @@ async function customerRequests(env, customerId) {
              CASE WHEN r.chosen_quote_id=q.id THEN p.service_areas ELSE NULL END AS service_areas,
              CASE WHEN r.chosen_quote_id=q.id THEN p.portfolio_url ELSE NULL END AS portfolio_url
       FROM quotes q JOIN requests r ON r.id=q.request_id JOIN providers p ON p.id=q.provider_id
-      WHERE q.request_id=? AND (p.approved=1 OR r.chosen_quote_id=q.id) ORDER BY q.price ASC`).bind(r.id).all();
-    const rating = await env.DB.prepare("SELECT stars FROM ratings WHERE request_id=?").bind(r.id).first();
-    let messages = [];
-    if (r.chosen_quote_id) {
-      try {
-        const rows = await env.DB.prepare("SELECT id,sender_type,body,created_at FROM request_messages WHERE request_id=? ORDER BY created_at ASC LIMIT 100").bind(r.id).all();
-        messages = (rows.results || []).map((m) => ({ id: m.id, senderType: m.sender_type, body: m.body, createdAt: m.created_at }));
-      } catch { messages = []; }
-    }
-    out.push({ ...publicRequest(r), rating: rating?.stars || 0, messages, quotes: (quotes.results || []).map((q) => ({
+      WHERE q.request_id IN (${marks}) AND (p.approved=1 OR r.chosen_quote_id=q.id) ORDER BY q.price ASC`).bind(...ids).all(),
+    env.DB.prepare(`SELECT request_id,stars FROM ratings WHERE request_id IN (${marks})`).bind(...ids).all(),
+    env.DB.prepare(`SELECT id,request_id,sender_type,body,created_at FROM request_messages
+      WHERE request_id IN (${marks}) ORDER BY created_at ASC LIMIT 500`).bind(...ids).all().catch(() => ({ results: [] })),
+  ]);
+  const quotesBy = new Map(), ratingBy = new Map(), messagesBy = new Map();
+  for (const q of quotesRes.results || []) {
+    if (!quotesBy.has(q.request_id)) quotesBy.set(q.request_id, []);
+    quotesBy.get(q.request_id).push(q);
+  }
+  for (const r of ratingsRes.results || []) ratingBy.set(r.request_id, r.stars);
+  for (const m of messagesRes.results || []) {
+    if (!messagesBy.has(m.request_id)) messagesBy.set(m.request_id, []);
+    if (messagesBy.get(m.request_id).length < 100)
+      messagesBy.get(m.request_id).push({ id: m.id, senderType: m.sender_type, body: m.body, createdAt: m.created_at });
+  }
+  return rows.map((r) => ({ ...publicRequest(r), rating: ratingBy.get(r.id) || 0,
+    messages: r.chosen_quote_id ? (messagesBy.get(r.id) || []) : [],
+    quotes: (quotesBy.get(r.id) || []).map((q) => ({
       id: q.id, price: q.price, duration: q.duration, warranty: q.warranty, demo: !!q.is_demo,
       providerName: q.provider_name, providerPhone: q.provider_phone, providerDistrict: q.provider_district,
       verified: q.verification_status === "موثق", verificationStatus: q.verification_status || "غير موثق",
       ratingCount: q.rating_count || 0, ratingAverage: Math.round(Number(q.rating_avg || 0) * 10) / 10,
       completedJobs: q.completed_jobs || 0,
       serviceAreas: q.service_areas || "", portfolioUrl: q.portfolio_url || null, partsAmount: q.parts_amount || 0, partsMarginAmount: q.parts_margin_amount || 0, partsMarginPercent: q.parts_margin_percent || 0,
-    })) });
-  }
-  return out;
+    })) }));
 }
-async function providerRequests(env, provider) {
+async function providerRequests(env, provider, page = { limit: 50, offset: 0 }) {
   if (!provider.approved) return [];
   const rows = await env.DB.prepare(`
-    SELECT r.*,
+    SELECT ${REQUEST_LIST_COLUMNS},
            q.id AS my_quote_id,q.price AS my_price,q.duration AS my_duration,q.warranty AS my_warranty,q.parts_amount AS my_parts_amount,q.parts_margin_amount AS my_parts_margin_amount,q.parts_margin_percent AS my_parts_margin_percent
     FROM request_invitations i
     JOIN requests r ON r.id=i.request_id
     LEFT JOIN quotes q ON q.request_id=r.id AND q.provider_id=i.provider_id
     WHERE i.provider_id=? AND r.chosen_quote_id IS NULL AND r.status='بانتظار العروض'
-    ORDER BY r.created_at DESC LIMIT 100`).bind(provider.id).all();
+    ORDER BY r.created_at DESC LIMIT ? OFFSET ?`).bind(provider.id, page.limit, page.offset).all();
   return (rows.results || []).map((r) => ({ ...publicRequest(r), myQuote: r.my_quote_id ? {
     id: r.my_quote_id, price: r.my_price, duration: r.my_duration, warranty: r.my_warranty,
     partsAmount: r.my_parts_amount || 0, partsMarginAmount: r.my_parts_margin_amount || 0, partsMarginPercent: r.my_parts_margin_percent || 0,
   } : null }));
 }
 
-async function providerChosenRequests(env, provider) {
+async function providerChosenRequests(env, provider, page = { limit: 50, offset: 0 }) {
   const rows = await env.DB.prepare(`
-    SELECT r.*,
+    SELECT ${REQUEST_LIST_COLUMNS},
            c.name AS customer_name,c.phone AS customer_phone,
            q.id AS my_quote_id,q.price AS my_price,q.duration AS my_duration,q.warranty AS my_warranty,q.parts_amount AS my_parts_amount,q.parts_margin_amount AS my_parts_margin_amount,q.parts_margin_percent AS my_parts_margin_percent
     FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id AND q.provider_id=?
     JOIN customers c ON c.id=r.customer_id
-    ORDER BY r.created_at DESC LIMIT 100`).bind(provider.id).all();
-  const out = [];
-  for (const r of rows.results || []) {
-    let messages = [];
-    try {
-      const msg = await env.DB.prepare("SELECT id,sender_type,body,created_at FROM request_messages WHERE request_id=? ORDER BY created_at ASC LIMIT 100").bind(r.id).all();
-      messages = (msg.results || []).map((m) => ({ id: m.id, senderType: m.sender_type, body: m.body, createdAt: m.created_at }));
-    } catch { messages = []; }
-    out.push({ ...publicRequest(r), messages,
+    ORDER BY r.created_at DESC LIMIT ? OFFSET ?`).bind(provider.id, page.limit, page.offset).all();
+  const list = rows.results || [];
+  if (!list.length) return [];
+  const ids = list.map((r) => r.id);
+  const marks = ids.map(() => "?").join(",");
+  const messagesBy = new Map();
+  try {
+    const msg = await env.DB.prepare(`SELECT id,request_id,sender_type,body,created_at FROM request_messages
+      WHERE request_id IN (${marks}) ORDER BY created_at ASC LIMIT 500`).bind(...ids).all();
+    for (const m of msg.results || []) {
+      if (!messagesBy.has(m.request_id)) messagesBy.set(m.request_id, []);
+      if (messagesBy.get(m.request_id).length < 100)
+        messagesBy.get(m.request_id).push({ id: m.id, senderType: m.sender_type, body: m.body, createdAt: m.created_at });
+    }
+  } catch { /* الرسائل اختيارية */ }
+  return list.map((r) => ({ ...publicRequest(r), messages: messagesBy.get(r.id) || [],
     customerName: r.customer_name, customerPhone: r.customer_phone,
-    myQuote: { id: r.my_quote_id, price: r.my_price, duration: r.my_duration, warranty: r.my_warranty, partsAmount: r.my_parts_amount || 0, partsMarginAmount: r.my_parts_margin_amount || 0, partsMarginPercent: r.my_parts_margin_percent || 0 } });
-  }
-  return out;
+    myQuote: { id: r.my_quote_id, price: r.my_price, duration: r.my_duration, warranty: r.my_warranty, partsAmount: r.my_parts_amount || 0, partsMarginAmount: r.my_parts_margin_amount || 0, partsMarginPercent: r.my_parts_margin_percent || 0 } }));
 }
 
 export default {
@@ -1915,7 +1943,7 @@ export default {
             result.customer = { ...customerRow, phoneConfirmed: !!customerRow.phone_confirmed_at,
               phoneConfirmedAt: customerRow.phone_confirmed_at || null,
               phoneConfirmationMethod: customerRow.phone_confirmation_method || null };
-            result.customerRequests = await customerRequests(env, result.customer.id);
+            result.customerRequests = await customerRequests(env, result.customer.id, pageParams(url));
             result.customerNotifications = await listNotifications(env, "customer", result.customer.id);
             result.supportTickets = await myTickets(env, "customer", result.customer.id);
             result.customerMaintenanceContracts = await maintenanceContractsFor(env, "customer_id", result.customer.id);
@@ -1932,8 +1960,8 @@ export default {
             result.provider = { ...providerRow, suspended: !!providerRow.suspended_at,
               suspendedAt: providerRow.suspended_at || null,
               suspensionReason: providerRow.suspension_reason || "" };
-            result.providerRequests = await providerRequests(env, result.provider);
-            result.providerChosenRequests = await providerChosenRequests(env, result.provider);
+            result.providerRequests = await providerRequests(env, result.provider, pageParams(url));
+            result.providerChosenRequests = await providerChosenRequests(env, result.provider, pageParams(url));
             result.paymentLink = await settingValue(env, "payment_link", "");
             result.providerNotifications = await listNotifications(env, "provider", result.provider.id);
             result.providerInvoices = await providerInvoices(env, result.provider.id);
@@ -2069,6 +2097,27 @@ export default {
         await logEvent(env, optIn ? "email_opt_in" : "email_opt_out", "provider", provider.id, provider.category);
         return json({ ok: true, email, emailOptIn: !!optIn, emailSettings: await emailSettings(env) }, 200, origin);
       }
+      const photoMatch = path.match(/^\/api\/requests\/([^/]+)\/photo$/);
+      if (request.method === "GET" && photoMatch) {
+        const reqId = decodeURIComponent(photoMatch[1]);
+        const row = await env.DB.prepare("SELECT id,customer_id,photo_data_url FROM requests WHERE id=?").bind(reqId).first();
+        if (!row) throw new HttpError(404, "الطلب مو موجود");
+        let allowed = false;
+        if (bearer(request)) {
+          try { const c = await customerAuth(request, env); allowed = c.id === row.customer_id; } catch { allowed = false; }
+        }
+        if (!allowed && request.headers.get("x-provider-token")) {
+          try {
+            const prov = await providerAuth(request, env);
+            const inv = await env.DB.prepare(`SELECT 1 AS ok FROM request_invitations WHERE request_id=? AND provider_id=?
+              UNION SELECT 1 FROM requests r JOIN quotes q ON q.id=r.chosen_quote_id WHERE r.id=? AND q.provider_id=? LIMIT 1`)
+              .bind(reqId, prov.id, reqId, prov.id).first();
+            allowed = !!inv;
+          } catch { allowed = false; }
+        }
+        if (!allowed) throw new HttpError(403, "ما عندك صلاحية تشوف صورة هالطلب");
+        return json({ ok: true, photoDataUrl: row.photo_data_url || "" }, 200, origin);
+      }
       if (request.method === "POST" && path === "/api/requests") {
         await assertRateLimit(env, request, "request_create", 30, 60);
         const customer = await customerAuth(request, env);
@@ -2076,7 +2125,9 @@ export default {
         await requireCustomerPhoneConfirmed(env, customer, body);
         requireFields(body, ["type", "category", "description", "district"]);
         if (!TYPES.has(body.type) || !CATEGORIES.has(body.category)) throw new HttpError(400, "نوع الطلب أو التخصص مو صالح");
-        const photo = clean(body.photoDataUrl, 900_000);
+        const photo = clean(body.photoDataUrl, 520_000);
+        if (String(body.photoDataUrl || "").length > 520_000)
+          throw new HttpError(413, "الصورة كبيرة مرة، صغّرها أو اختر صورة أخف وحاول مرة ثانية");
         if (photo && !/^data:image\/(png|jpeg|jpg|webp);base64,/.test(photo)) throw new HttpError(400, "صيغة الصورة مو مدعومة");
         const urgency = body.type === "صيانة" ? clean(body.maintenanceUrgency, 20) || "عادي" : "عادي";
         if (!["عادي", "طارئ"].includes(urgency)) throw new HttpError(400, "اختر صيانة عادية أو طارئة");
@@ -3140,7 +3191,7 @@ export default {
         }
         if (request.method === "PUT" && path === "/api/admin/settings") {
           const body = await bodyJson(request);
-          if (body.maxProviders !== undefined) requireOwner(actor); // حد المزودين قرار مالك فقط، والقيمة الحالية 12 باختيار أحمد الصريح في 24 ديسمبر 2026
+          if (body.maxProviders !== undefined) requireOwner(actor); // حد المزودين قرار مالك فقط، والقيمة الحالية 12 بقرار المالك الصريح في 24 ديسمبر 2026
           if (body.paymentLink !== undefined) requireOwner(actor);
           if (body.maintenanceSettings !== undefined) requireAdminPermission(actor, "maintenance");
           if (body.whatsappSettings !== undefined) requireOwner(actor);

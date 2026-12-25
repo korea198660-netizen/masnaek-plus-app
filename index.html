@@ -738,11 +738,11 @@ async function refreshRemote(){
     db.advertisements=data.advertisements||[];db.maintenanceSettings=data.maintenanceSettings||null;db.whatsapp=data.whatsapp||null;db.email=data.email||null;
     db.maintenancePlans=data.maintenancePlans||[];db.customerMaintenanceContracts=data.customerMaintenanceContracts||[];
     db.providerMaintenanceContracts=data.providerMaintenanceContracts||[];
-    db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[],maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeDeductOnCompletion:r.visitFeeDeductOnCompletion,visitFeeStatus:r.visitFeeStatus,paymentMode:r.paymentMode,responseDueAt:r.responseDueAt,firstQuoteAt:r.firstQuoteAt,finalAmount:r.finalAmount,customerConfirmedAmount:r.customerConfirmedAmount,providerConfirmedAmount:r.providerConfirmedAmount,amountStatus:r.amountStatus,messages:r.messages||[]}));
+    db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl||"",hasPhoto:!!r.hasPhoto,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[],maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeDeductOnCompletion:r.visitFeeDeductOnCompletion,visitFeeStatus:r.visitFeeStatus,paymentMode:r.paymentMode,responseDueAt:r.responseDueAt,firstQuoteAt:r.firstQuoteAt,finalAmount:r.finalAmount,customerConfirmedAmount:r.customerConfirmedAmount,providerConfirmedAmount:r.providerConfirmedAmount,amountStatus:r.amountStatus,messages:r.messages||[]}));
     db.quotes=[];
     (data.customerRequests||[]).forEach(r=>(r.quotes||[]).forEach(q=>db.quotes.push({id:q.id,reqId:r.id,providerId:"hidden",price:q.price,days:q.duration,warranty:q.warranty,demo:q.demo,providerName:q.providerName,providerPhone:q.providerPhone,verified:q.verified,verificationStatus:q.verificationStatus,ratingCount:q.ratingCount,ratingAverage:q.ratingAverage,completedJobs:q.completedJobs,serviceAreas:q.serviceAreas,portfolioUrl:q.portfolioUrl,partsAmount:q.partsAmount,partsMarginAmount:q.partsMarginAmount})));
-    db.providerChosenRequests=(data.providerChosenRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,customerName:r.customerName,customerPhone:r.customerPhone,myQuote:r.myQuote,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeStatus:r.visitFeeStatus,finalAmount:r.finalAmount,customerConfirmedAmount:r.customerConfirmedAmount,providerConfirmedAmount:r.providerConfirmedAmount,amountStatus:r.amountStatus,messages:r.messages||[]}));
-    db.openRequests=(data.providerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,demo:r.demo,myQuote:r.myQuote,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,responseDueAt:r.responseDueAt}));
+    db.providerChosenRequests=(data.providerChosenRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl||"",hasPhoto:!!r.hasPhoto,status:r.status,demo:r.demo,customerName:r.customerName,customerPhone:r.customerPhone,myQuote:r.myQuote,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeStatus:r.visitFeeStatus,finalAmount:r.finalAmount,customerConfirmedAmount:r.customerConfirmedAmount,providerConfirmedAmount:r.providerConfirmedAmount,amountStatus:r.amountStatus,messages:r.messages||[]}));
+    db.openRequests=(data.providerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl||"",hasPhoto:!!r.hasPhoto,status:r.status,demo:r.demo,myQuote:r.myQuote,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,responseDueAt:r.responseDueAt}));
     db.providers=data.provider?[{id:data.provider.id,name:data.provider.name,cat:data.provider.category,phone:data.provider.phone,district:data.provider.district,approved:!!data.provider.approved,demo:!!data.provider.is_demo,verificationStatus:data.provider.verification_status||"غير موثق",serviceAreas:data.provider.service_areas||""}]:[];
     db.customerAccount=data.customer||null;db.providerAccount=data.provider||null;
     db.customerNotifications=data.customerNotifications||[];db.providerNotifications=data.providerNotifications||[];
@@ -857,13 +857,21 @@ let photoData="";
 document.getElementById("reqPhoto").addEventListener("change",e=>{
   const f=e.target.files[0];if(!f)return;
   if(!f.type.startsWith("image/")){toast("اختر ملف صورة");return}
+  if(f.size>12*1024*1024){toast("الصورة أكبر من 12 ميجا، اختر صورة أخف");e.target.value="";return}
   const url=URL.createObjectURL(f),img=new Image();
   img.onload=()=>{
-    const scale=Math.min(1,1280/Math.max(img.width,img.height));
-    const canvas=document.createElement("canvas");
-    canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
-    canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
-    photoData=canvas.toDataURL("image/jpeg",0.78);URL.revokeObjectURL(url);
+    let maxSide=1024,quality=0.72;
+    const renderPhoto=()=>{
+      const scale=Math.min(1,maxSide/Math.max(img.width,img.height));
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+      canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+      return canvas.toDataURL("image/jpeg",quality);
+    };
+    photoData=renderPhoto();
+    while(photoData.length>380000&&maxSide>480){maxSide=Math.round(maxSide*0.8);quality=Math.max(0.5,quality-0.08);photoData=renderPhoto()}
+    URL.revokeObjectURL(url);
+    if(photoData.length>520000){photoData="";toast("الصورة لسا كبيرة بعد الضغط، اختر صورة أخف");return}
     toast("جهزنا الصورة وضغطناها للإرسال");updateRequestQuality();
   };
   img.onerror=()=>{URL.revokeObjectURL(url);toast("ما قدرنا نقرأ الصورة، جرّب صورة ثانية")};
@@ -1110,6 +1118,20 @@ document.getElementById("maxProviders").addEventListener("change",async e=>{
 });
 
 /* العرض */
+function photoHtml(r){
+  if(r.photo)return '<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">';
+  if(r.hasPhoto)return '<p><button type="button" class="btn small ghost" data-photo-req="'+esc(r.id)+'">شف صورة الطلب</button></p>';
+  return "";
+}
+document.addEventListener("click",async e=>{
+  const btn=e.target.closest("[data-photo-req]");if(!btn)return;
+  btn.disabled=true;btn.textContent="جارٍ تحميل الصورة…";
+  try{
+    const data=await api("/api/requests/"+encodeURIComponent(btn.dataset.photoReq)+"/photo");
+    if(data.photoDataUrl){const img=document.createElement("img");img.loading="lazy";img.decoding="async";img.alt="صورة الطلب";img.src=data.photoDataUrl;btn.replaceWith(img)}
+    else btn.textContent="ما فيه صورة لهالطلب";
+  }catch(err){btn.disabled=false;btn.textContent="شف صورة الطلب";toast(err.message)}
+});
 function reqCard(r,forCustomer){
   const quoteSort=(document.getElementById("quoteSort")||{}).value||"price";
   const quotes=db.quotes.filter(q=>q.reqId===r.id).slice().sort((a,b)=>{
@@ -1126,7 +1148,7 @@ function reqCard(r,forCustomer){
     (r.type==="صيانة"?'<p><span class="tag '+(r.maintenanceUrgency==="طارئ"?"wait":"done")+'">صيانة '+esc(r.maintenanceUrgency||"عادي")+'</span>'+
       (r.visitFeeAmount?' <span class="muted">رسوم زيارة وكشف '+money(r.visitFeeAmount)+' · '+esc(r.visitFeeStatus||"")+' · الدفع للمزود مباشرة</span>':"")+
       (r.responseDueAt&&!r.firstQuoteAt?' <span class="sla">هدف أول عرض: '+esc(new Date(r.responseDueAt).toLocaleString("ar-SA"))+'</span>':"")+'</p>':"")+(r.district?'<a class="maplink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.district+" الرياض")+'">شف الحي على الخريطة</a>':"")+
-    (r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"");
+    photoHtml(r);
   if(forCustomer){
     if(!quotes.length)h+='<p class="muted">بانتظار عروض المزودين…</p>';
     quotes.forEach((q,i)=>{
@@ -1301,7 +1323,7 @@ function render(){
     open.length?open.map(r=>'<div class="item"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+(r.demo?' <span class="tag demo">تجريبي</span>':"")+'</h3>'+
       '<p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+
       (r.type==="صيانة"?'<p><span class="tag '+(r.maintenanceUrgency==="طارئ"?"wait":"done")+'">صيانة '+esc(r.maintenanceUrgency||"عادي")+'</span>'+(r.responseDueAt?' <span class="sla">هدف الرد: '+esc(new Date(r.responseDueAt).toLocaleString("ar-SA"))+'</span>':"")+(r.visitFeeAmount?' <span class="muted">رسوم زيارة '+money(r.visitFeeAmount)+' من العميل لك مباشرة</span>':"")+'</p>':"")+
-      (r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"")+
+      photoHtml(r)+
       '<div class="row"><div><label for="q-price-'+r.id+'">السعر (ر.س) *</label><input id="q-price-'+r.id+'" type="number" min="1" inputmode="decimal" placeholder="السعر"></div>'+
       '<div><label for="q-days-'+r.id+'">مدة التنفيذ *</label><input id="q-days-'+r.id+'" placeholder="مثال: 7 أيام"></div>'+
       '<div><label for="q-war-'+r.id+'">الضمان *</label><input id="q-war-'+r.id+'" placeholder="مثال: سنة"></div></div>'+
@@ -1400,7 +1422,7 @@ function render(){
     if(showProv)document.getElementById("providerAccountText").textContent=db.providerAccount?(db.providerAccount.name+" · "+(db.providerAccount.approved?"معتمد وتوصلك الطلبات":"بانتظار اعتماد الإدارة")):"داخل بحساب مزود على هالجهاز";}
   const chosenCard=document.getElementById("providerChosenCard");
   if(chosenCard){const chosen=db.providerChosenRequests||[];chosenCard.classList.toggle("hidden",!chosen.length);
-    document.getElementById("providerChosenRequests").innerHTML=chosen.map(r=>'<div class="item"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3><p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+(r.photo?'<img loading="lazy" decoding="async" alt="صورة الطلب" src="'+esc(r.photo)+'">':"")+'<div><b>'+esc(r.customerName||"")+'</b> · <a href="tel:'+esc(r.customerPhone||"")+'">'+esc(r.customerPhone||"")+'</a> · <a target="_blank" rel="noopener" href="https://wa.me/'+esc(String(r.customerPhone||"").replace(/\D/g,"").replace(/^0/,"966"))+'">واتساب العميل</a></div><div class="muted">عرضك المختار: '+(r.myQuote?money(r.myQuote.price):"")+(r.visitFeeAmount?" · رسوم زيارة "+money(r.visitFeeAmount)+" · "+esc(r.visitFeeStatus||""):"")+'</div>'+
+    document.getElementById("providerChosenRequests").innerHTML=chosen.map(r=>'<div class="item"><h3>'+esc(r.code||r.id)+' — '+esc(r.type)+' '+esc(r.cat)+'</h3><p class="muted">'+esc(r.desc)+(r.size?" · "+esc(r.size):"")+(r.district?" · "+esc(r.district):"")+'</p>'+photoHtml(r)+'<div><b>'+esc(r.customerName||"")+'</b> · <a href="tel:'+esc(r.customerPhone||"")+'">'+esc(r.customerPhone||"")+'</a> · <a target="_blank" rel="noopener" href="https://wa.me/'+esc(String(r.customerPhone||"").replace(/\D/g,"").replace(/^0/,"966"))+'">واتساب العميل</a></div><div class="muted">عرضك المختار: '+(r.myQuote?money(r.myQuote.price):"")+(r.visitFeeAmount?" · رسوم زيارة "+money(r.visitFeeAmount)+" · "+esc(r.visitFeeStatus||""):"")+'</div>'+
         '<div class="chatbox"><b>محادثة الطلب داخل التطبيق</b><p class="muted">أكّد قيمة الشغل النهائية هنا قبل الإكمال حتى تنحسب العمولة صح. الخروج بره التطبيق يعرّض حسابك للإيقاف.</p>'+
         ((r.messages||[]).length?(r.messages||[]).map(m=>'<div class="item"><b>'+(m.senderType==="provider"?"أنت":"العميل")+'</b><div>'+esc(m.body)+'</div></div>').join(""):'<p class="muted">ما فيه رسائل للحين.</p>')+
         '<textarea id="msg-'+r.id+'" placeholder="اكتب رسالتك للعميل هنا"></textarea><p></p><div class="row">'+
@@ -2150,8 +2172,11 @@ if(urlRef&&urlRef.toUpperCase()!==myRef)localStorage.setItem("masnaek-referred-b
 const savedRef=localStorage.getItem("masnaek-referred-by");if(savedRef)document.getElementById("refBy").value=savedRef;
 document.getElementById("refBy").addEventListener("change",e=>localStorage.setItem("masnaek-referred-by",e.target.value.trim().toUpperCase()));
 
-setInterval(()=>{if(API_MODE&&document.visibilityState==="visible")refreshRemote()},30000);
-document.addEventListener("visibilitychange",()=>{if(API_MODE&&document.visibilityState==="visible")refreshRemote()});
+let lastRemoteRefresh=Date.now();
+const _refreshRemote=refreshRemote;
+refreshRemote=async function(){lastRemoteRefresh=Date.now();return _refreshRemote()};
+setInterval(()=>{if(API_MODE&&document.visibilityState==="visible"&&navigator.onLine)refreshRemote()},120000);
+document.addEventListener("visibilitychange",()=>{if(API_MODE&&document.visibilityState==="visible"&&navigator.onLine&&Date.now()-lastRemoteRefresh>60000)refreshRemote()});
 /* ===== عربي / English ===== */
 let lang=localStorage.getItem("masnaek-lang")||"ar";
 const EN={
@@ -2169,7 +2194,7 @@ const EN={
 "نوع الطلب":"Request type","التخصص":"Trade","تصنيع":"Manufacturing","صيانة":"Maintenance","توريد":"Supply",
 "حديد":"Iron","ألومنيوم":"Aluminium","خشب":"Wood","زجاج":"Glass","ستانلس ستيل":"Stainless steel",
 "وش طلبك؟":"Request description","المقاسات":"Dimensions","الحي":"District","اسمك":"Your name","رقم جوالك":"Mobile number",
-"عندك كوبون؟ (اختياري)":"Coupon (optional)","تأكد من الكوبون":"Check coupon","ارفق صورة (اختياري)":"Photo (optional)",
+"عندك كوبون؟ (اختياري)":"Coupon (optional)","تأكد من الكوبون":"Check coupon","ارفق صورة (اختياري)":"Photo (optional)","شف صورة الطلب":"View request photo","جارٍ تحميل الصورة…":"Loading photo…","ما فيه صورة لهالطلب":"No photo for this request","الصورة أكبر من 12 ميجا، اختر صورة أخف":"Photo is over 12 MB, choose a lighter photo","الصورة لسا كبيرة بعد الضغط، اختر صورة أخف":"Photo is still large after compression, choose a lighter photo",
 "بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً.":"Your details are hidden from providers until you choose a quote.",
 "أرسل الطلب واستقبل العروض":"Send request and receive quotes",
 "كوبونات الإطلاق وإحالة المعارف":"Launch coupons & friend referral",
