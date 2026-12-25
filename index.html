@@ -13,7 +13,7 @@
 <meta property="og:locale" content="ar_SA">
 <meta property="og:site_name" content="مصنعك بلس">
 <meta property="og:title" content="مصنعك بلس | اطلب مرة وحدة وقارن عروضاً عمياء">
-<meta property="og:description" content="اطلب تصنيع أو صيانة أو توريد بالرياض، وتوصلك عروض عمياء من مزودين معتمدين بدون ما تنكشف بياناتك قبل الاختيار.">
+<meta property="og:description" content="اطلب تصنيع أو صيانة أو توريد بالرياض، وتوصلك عروض عمياء بدون ما تنكشف بياناتك قبل الاختيار. الدعوة للمزودين المعتمدين والنشطين بس، وحسب توفرهم بتخصصك.">
 <meta property="og:url" content="https://korea198660-netizen.github.io/masnaek-plus-app/">
 <meta property="og:image" content="https://korea198660-netizen.github.io/masnaek-plus-app/icons/icon-512.png?v=10">
 <meta property="og:image:type" content="image/png">
@@ -22,7 +22,7 @@
 <meta property="og:image:alt" content="شعار مصنعك بلس">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="مصنعك بلس | اطلب مرة وحدة وقارن عروضاً عمياء">
-<meta name="twitter:description" content="اطلب تصنيع أو صيانة أو توريد بالرياض، وتوصلك عروض عمياء من مزودين معتمدين بدون ما تنكشف بياناتك قبل الاختيار.">
+<meta name="twitter:description" content="اطلب تصنيع أو صيانة أو توريد بالرياض، وتوصلك عروض عمياء بدون ما تنكشف بياناتك قبل الاختيار. الدعوة للمزودين المعتمدين والنشطين بس، وحسب توفرهم بتخصصك.">
 <meta name="twitter:image" content="https://korea198660-netizen.github.io/masnaek-plus-app/icons/icon-512.png?v=10">
 <meta name="twitter:image:alt" content="شعار مصنعك بلس">
 <meta name="robots" content="index,follow">
@@ -48,7 +48,7 @@ if("serviceWorker" in navigator){
   navigator.serviceWorker.addEventListener("controllerchange",function(){
     if(hadController&&!swReloaded){swReloaded=true;location.reload()}
   });
-  navigator.serviceWorker.register("sw.js?v=24",{scope:"./",updateViaCache:"none"})
+  navigator.serviceWorker.register("sw.js?v=25",{scope:"./",updateViaCache:"none"})
     .then(function(reg){return reg.update()}).catch(function(){});
 }
 </script>
@@ -177,8 +177,8 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
   <!-- ===== العميل ===== -->
   <section id="view-customer">
     <div class="card hero">
-      <h2>اطلب مرة وحدة… وقارن عروضاً عمياء من مزودين معتمدين</h2>
-      <p class="muted">ما يحتاج تلفّ على الورش: اكتب طلبك بدقيقة، وتوصلك الأسعار ومدة التنفيذ والضمان، واختر الأنسب لك. بياناتك ما تظهر لأي مزود قبل ما تختار عرضه.</p>
+      <h2 id="heroTitle">اطلب مرة وحدة… وقارن عروضاً عمياء بدون ما تنكشف بياناتك</h2>
+      <p class="muted" id="heroLead">اكتب طلبك بدقيقة. إذا فيه مزودين معتمدين ونشطين بتخصصك، نوصلهم طلبك بدون اسمك وجوالك وتقارن الأسعار ومدة التنفيذ والضمان. وإذا ما توفر مزود الحين، بنقولك بوضوح بدل ما نعدك بعروض ما وصلت.</p>
       <div class="steps">
         <div class="step"><b>1</b>اكتب طلبك والمقاسات والحي</div>
         <div class="step"><b>2</b>توصلك عروض عمياء وقارن بينها</div>
@@ -190,7 +190,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
         <button class="btn green" id="heroInstallBtn" type="button">حمّل التطبيق</button>
       </div>
       <div class="cats" aria-label="التخصصات"><span>حديد</span><span>ألومنيوم</span><span>خشب</span><span>زجاج</span><span>ستانلس ستيل</span></div>
-      <div class="trust"><span id="maxProvidersTrust">لين 12 مزوداً لكل طلب</span><span>بياناتك مخفية لين تختار</span><span>مزودين معتمدين من الإدارة</span><span>دعم على واتساب</span></div>
+      <div class="trust"><span id="maxProvidersTrust">لين 12 مزوداً لكل طلب</span><span>بياناتك مخفية لين تختار</span><span id="providerAvailabilityTrust">الدعوة للمعتمدين والنشطين بس</span><span>متابعة داخل التطبيق</span></div>
     </div>
     <div class="install-help hidden" id="installHelp" role="region" aria-labelledby="installHelpTitle">
       <h3 id="installHelpTitle">حمّل «مصنعك بلس» على جهازك</h3>
@@ -203,7 +203,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
     <div class="card hidden" id="customerAccountBar"><b>حسابك كعميل</b><p class="muted" id="customerAccountText"></p><button class="btn ghost" id="customerLogout" type="button">سجّل خروج العميل من هالجهاز</button></div>
     <div class="card" id="orderCard">
       <h2>اطلب خدمتك</h2>
-      <p class="muted">اكتب طلبك وراح يوصّل لمزودين معتمدين بنفس التخصص، وكل واحد يقدّم عرضه بدون ما يشوف بياناتك أو عروض غيره. قارن بينهم واختر الأنسب لك.</p>
+      <p class="muted" id="orderIntro">اكتب طلبك، وإذا توفر مزودين معتمدين ونشطين بنفس التخصص راح توصلهم دعوة بدون بياناتك، وكل واحد يقدّم عرضه بدون ما يشوف عروض غيره. قارن بينهم واختر الأنسب لك.</p>
       <label id="reqTypeLabel">نوع الطلب</label>
       <div class="chips" id="reqType" role="group" aria-labelledby="reqTypeLabel">
         <button type="button" class="chip on" aria-pressed="true" data-v="تصنيع">تصنيع</button>
@@ -237,18 +237,34 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
         <div><label for="reqName">اسمك *</label><input id="reqName" autocomplete="name" placeholder="الاسم"></div>
         <div><label for="reqPhone">رقم جوالك *</label><input id="reqPhone" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
       </div>
+      <div class="row">
+        <div><label for="reqPhoneConfirm">أعد كتابة رقم جوالك للتأكيد *</label><input id="reqPhoneConfirm" autocomplete="off" inputmode="tel" placeholder="05xxxxxxxx"></div>
+        <div><label style="display:flex;gap:8px;align-items:flex-start;margin-top:26px"><input type="checkbox" id="reqPhoneConfirmed" style="width:auto;margin-top:4px"> أكد أن هذا رقمي، وأقدر أستقبل عليه متابعة الطلب</label></div>
+      </div>
+      <p class="muted" id="phoneConfirmNote">هذا تأكيد منك للرقم بس، ومو تحقق برمز: التحقق برمز غير مربوط في هالنموذج للحين، فدقق الرقم قبل الإرسال.</p>
+      <div id="couponField" class="hidden">
       <label for="reqCoupon">عندك كوبون؟ (اختياري)</label>
       <div class="row"><input id="reqCoupon" placeholder="مثال: MASNAEK-FIRST" style="text-transform:uppercase"><button class="btn ghost" id="checkCoupon" type="button">تأكد من الكوبون</button></div>
       <p class="muted" id="couponMsg"></p>
+      </div>
       <label for="reqPhoto">ارفق صورة (اختياري)</label>
       <input type="file" id="reqPhoto" accept="image/*">
       <div aria-live="polite"><b id="reqQualityText">جودة الطلب: اكتب الوصف والمقاسات والحي حتى تجيك عروض أدق</b><div class="quality" aria-hidden="true"><i id="reqQualityBar" style="width:15%"></i></div></div>
       <p class="muted" id="reqHelp">بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً. لا تكتب اسمك أو رقم جوالك أو روابط تواصل داخل وصف الطلب أو المقاسات. وكل ما كان الوصف والمقاسات أوضح، صارت العروض أدق.</p>
       <button class="btn accent block" id="sendReq">أرسل الطلب واستقبل العروض</button>
     </div>
-    <div class="card" id="maintenanceContractsCard">
+    <div class="card hidden" id="guidePricesCard">
+      <h2>أسعار إرشادية منشورة</h2>
+      <p class="muted">هذي أسعار إرشادية من الإدارة للتقريب بس، ومو عرض ملزم. السعر النهائي يجيك بعروض المزودين حسب المقاسات والحالة.</p>
+      <div id="guidePricesList"></div>
+    </div>
+    <div class="card" id="moreServicesCard">
+      <p class="muted" style="margin-top:0">خلّينا أول طلب بسيط. الكوبونات وعقود الصيانة تظهر بعد أول طلب، أو افتحها الحين إذا تحتاجها:</p>
+      <div class="row"><button class="btn ghost" id="showCouponsBtn" type="button" aria-expanded="false">عندك كوبون أو إحالة؟</button><button class="btn ghost" id="showMaintenanceBtn" type="button" aria-expanded="false">عقود صيانة شهرية للمنشآت</button></div>
+    </div>
+    <div class="card hidden" id="maintenanceContractsCard">
       <h2>عقود صيانة شهرية للمنشآت</h2>
-      <p class="muted">للبيوت والمحلات والمطاعم والعيادات: اختر خطة أو اطلب عقداً، والإدارة تسند مزوداً معتمداً وتجدول الزيارات. الدفع الحين للمزود مباشرة، وعمولة المنصة على المزود بفاتورة، وبدون بوابة دفع مفترضة.</p>
+      <p class="muted">للبيوت والمحلات والمطاعم والعيادات: اختر خطة منشورة أو اطلب عقداً مخصصاً، والإدارة تراجع الطلب وتسنده لمزود معتمد ونشط إذا توفر بتخصصك، وتجدول الزيارات بعد تأكيد الإسناد. الدفع الحين للمزود مباشرة، وعمولة المنصة على المزود بفاتورة، وبدون بوابة دفع مفترضة.</p>
       <div id="maintenancePlans"><p class="muted">ما فيه خطط صيانة منشورة للحين، تقدر تطلب عقداً مخصصاً.</p></div>
       <label for="contractPlan">الخطة</label><select id="contractPlan"><option value="">عقد مخصص بدون خطة</option></select>
       <div class="row"><div><label for="contractFacility">اسم المنشأة / الموقع *</label><input id="contractFacility" placeholder="مثال: مطعم أو عيادة أو مبنى"></div>
@@ -262,7 +278,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <button class="btn block" id="sendMaintenanceContract" type="button">اطلب عقد الصيانة</button>
       <h3 style="margin-top:16px">عقودي وزياراتي</h3><div id="myMaintenanceContracts"><p class="muted">ما عندك عقود صيانة للحين.</p></div>
     </div>
-    <div class="card" id="couponsCard">
+    <div class="card hidden" id="couponsCard">
       <h2>كوبونات الإطلاق وإحالة المعارف</h2>
       <p class="muted">هذي كوبونات مزايا وأولوية بس، مو خصم نقدي. تنطبق مرة وحدة لكل رقم جوال بفترة الإطلاق وحسب توفر المزودين.</p>
       <div class="coupon"><b>MASNAEK-FIRST</b><div class="muted">أولوية بمراجعة أول طلب لك ومتابعة وصول العروض.</div><button class="btn small ghost useCoupon" data-code="MASNAEK-FIRST" type="button">استخدم الكوبون</button></div>
@@ -461,6 +477,48 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <select id="maxProviders"><option value="6">6 مزودين</option><option value="12" selected>12 مزوداً</option></select>
       <p class="muted">كل ما قلّ العدد، زادت فرصة كل مزود يفوز بالطلب.</p></div>
     </div>
+    <div class="card admin-protected admin-owner-only" id="adminOperationsCard">
+      <h2>التشغيل والتصعيد وتحصيل العمولة</h2>
+      <p class="muted">هذي إعدادات تنحفظ عند الباك إند وتشتغل حسب ربطه؛ الواجهة ما تصعّد ولا تحصّل ولا توقف مزود بنفسها. الحقل الفاضي يعني «غير مضبوط» ومو قيمة افتراضية. إعادة الدعوة ما تتجاوز حد المزودين لكل طلب المضبوط فوق (لين 12).</p>
+      <h3>تصعيد الطلبات وإعادة الدعوة</h3>
+      <div class="row">
+        <div><label for="opsEscalationEnabled">تصعيد طلب بدون أول عرض للإدارة</label><select id="opsEscalationEnabled"><option value="">غير مضبوط — اختر</option><option value="1">مفعّل</option><option value="0">موقوف</option></select></div>
+        <div><label for="opsEscalationAfterHours">يتصعد بعد (ساعة بدون أول عرض)</label><input id="opsEscalationAfterHours" type="number" min="1" max="720" step="1" placeholder="غير مضبوط"></div>
+        <div><label for="opsReinviteEnabled">إعادة دعوة مزودين للطلب</label><select id="opsReinviteEnabled"><option value="">غير مضبوط — اختر</option><option value="1">مفعّلة</option><option value="0">موقوفة</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="opsReinviteAfterHours">إعادة الدعوة بعد (ساعة)</label><input id="opsReinviteAfterHours" type="number" min="1" max="720" step="1" placeholder="غير مضبوط"></div>
+        <div><label for="opsReinviteMaxRounds">أقصى جولات إعادة دعوة</label><input id="opsReinviteMaxRounds" type="number" min="1" max="10" step="1" placeholder="غير مضبوط"></div>
+      </div>
+      <h3 style="margin-top:16px">تحصيل العمولة وإيقاف المتأخر</h3>
+      <div class="row">
+        <div><label for="opsCommissionDueDays">مهلة سداد فاتورة العمولة (يوم)</label><input id="opsCommissionDueDays" type="number" min="1" max="365" step="1" placeholder="غير مضبوط"></div>
+        <div><label for="opsCommissionReminderAfterDays">تذكير بعد الاستحقاق بـ(يوم)</label><input id="opsCommissionReminderAfterDays" type="number" min="0" max="365" step="1" placeholder="غير مضبوط"></div>
+        <div><label for="opsSuspendOverdueEnabled">إيقاف مزود متأخر عن سداد العمولة</label><select id="opsSuspendOverdueEnabled"><option value="">غير مضبوط — اختر</option><option value="1">مفعّل</option><option value="0">موقوف</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="opsSuspendWarningDays">تنبيه المزود قبل الإيقاف بـ(يوم)</label><input id="opsSuspendWarningDays" type="number" min="0" max="365" step="1" placeholder="غير مضبوط"></div>
+        <div><label for="opsSuspendAfterOverdueDays">الإيقاف بعد تأخر (يوم من الاستحقاق)</label><input id="opsSuspendAfterOverdueDays" type="number" min="1" max="365" step="1" placeholder="غير مضبوط"></div>
+      </div>
+      <p></p><button class="btn block" id="saveOperationsSettings" type="button">احفظ إعدادات التشغيل</button>
+      <h3 style="margin-top:18px">تقرير التحويل والتشغيل</h3>
+      <div id="operationsReport"><p class="muted">ما وصل تقرير تحويل/تشغيل من الباك إند للحين.</p></div>
+    </div>
+    <div class="card admin-protected admin-owner-only" id="adminGuidePricesCard">
+      <h2>الأسعار الإرشادية</h2>
+      <p class="muted">ما يظهر للعميل إلا السعر المنشور وبقيمة مضبوطة منك. ما فيه أسعار افتراضية، والسعر الإرشادي مو عرض ملزم.</p>
+      <input type="hidden" id="guidePriceId">
+      <div class="row"><div><label for="guidePriceTitle">اسم الخدمة *</label><input id="guidePriceTitle" placeholder="مثال: باب حديد خارجي"></div>
+      <div><label for="guidePriceCategory">التخصص</label><select id="guidePriceCategory"><option value="">كل التخصصات</option><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select></div>
+      <div><label for="guidePriceCity">المدينة</label><input id="guidePriceCity" value="الرياض"></div></div>
+      <div class="row"><div><label for="guidePriceMin">من (ر.س)</label><input id="guidePriceMin" type="number" min="0" step="any" placeholder="بدون سعر افتراضي"></div>
+      <div><label for="guidePriceMax">إلى (ر.س)</label><input id="guidePriceMax" type="number" min="0" step="any" placeholder="اختياري"></div>
+      <div><label for="guidePriceUnit">الوحدة</label><input id="guidePriceUnit" placeholder="مثال: للباب / للمتر"></div>
+      <div><label for="guidePriceActive">الحالة</label><select id="guidePriceActive"><option value="0">موقوف (غير منشور)</option><option value="1">منشور للعميل</option></select></div></div>
+      <label for="guidePriceDesc">وصف قصير</label><textarea id="guidePriceDesc" placeholder="وش يشمل السعر الإرشادي ووش ما يشمل؟"></textarea>
+      <p></p><div class="row"><button class="btn block" id="saveGuidePrice" type="button">احفظ السعر الإرشادي</button><button class="btn ghost" id="clearGuidePrice" type="button">سعر جديد</button></div>
+      <div id="adminGuidePrices" style="margin-top:12px"></div>
+    </div>
     <div class="card admin-protected admin-owner-only" id="adminWhatsAppCard">
       <h2>واتساب تلقائي للمزودين</h2>
       <p class="muted" id="adminWhatsAppStatus">جارٍ تحميل حالة الربط…</p>
@@ -526,7 +584,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <div><label for="planCity">المدينة</label><input id="planCity" value="الرياض"></div></div>
       <div class="row"><div><label for="planPrice">السعر الشهري (ر.س)</label><input id="planPrice" type="number" min="0" step="any"></div>
       <div><label for="planVisits">زيارات بالشهر</label><input id="planVisits" type="number" min="1" max="31" value="1"></div>
-      <div><label for="planActive">الحالة</label><select id="planActive"><option value="1">مفعّلة</option><option value="0">موقوفة</option></select></div></div>
+      <div><label for="planActive">الحالة</label><select id="planActive"><option value="0">موقوفة (غير منشورة)</option><option value="1">منشورة للعميل</option></select></div></div>
       <label for="planDesc">وصف الخطة</label><textarea id="planDesc" placeholder="وش تشمل الزيارة؟"></textarea>
       <p></p><div class="row"><button class="btn block" id="savePlan" type="button">احفظ الخطة</button><button class="btn ghost" id="clearPlan" type="button">خطة جديدة</button></div>
       <div id="adminMaintenancePlans" style="margin-top:12px"></div>
@@ -619,6 +677,7 @@ let db=load();
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return{requests:[],providers:[],quotes:[],settings:{maxProviders:12},seq:1000}}
 let remoteSettingsLoaded=false;
+let extrasShown={coupons:false,maintenance:false};
 function currentMaxProviders(){const value=Number(db&&db.settings&&db.settings.maxProviders);return API_MODE&&!remoteSettingsLoaded?12:(value===6?6:12)}
 function updateMaxProvidersText(){const el=document.getElementById("maxProvidersTrust");if(!el)return;const value=currentMaxProviders();el.textContent=(localStorage.getItem("masnaek-lang")==="en"?"Up to "+value+" providers per request":"لين "+value+" مزوداً لكل طلب")}
 function save(){localStorage.setItem(KEY,JSON.stringify(db))}
@@ -672,6 +731,10 @@ async function refreshRemote(){
     if(data.invalidCustomerSession){customerToken="";localStorage.removeItem("masnaek-customer-token")}
     if(data.invalidProviderSession){providerToken="";localStorage.removeItem("masnaek-provider-token")}
     db.settings.maxProviders=Number(data.maxProviders)===6?6:12;remoteSettingsLoaded=true;
+    db.providerAvailability=data.providerAvailability||null;
+    db.approvedActiveProviders=(data.approvedActiveProviders==null?null:data.approvedActiveProviders);
+    db.guidePrices=Array.isArray(data.guidePrices)?data.guidePrices:[];
+    if(data.operationsSettings)db.operationsSettings=data.operationsSettings;
     db.advertisements=data.advertisements||[];db.maintenanceSettings=data.maintenanceSettings||null;db.whatsapp=data.whatsapp||null;db.email=data.email||null;
     db.maintenancePlans=data.maintenancePlans||[];db.customerMaintenanceContracts=data.customerMaintenanceContracts||[];
     db.providerMaintenanceContracts=data.providerMaintenanceContracts||[];
@@ -708,6 +771,11 @@ async function refreshRemote(){
       const admin=await api("/api/admin/overview");
       if(!current())return;
       db.adminCounts=admin.counts;db.adminMetrics=admin.metrics||admin.counts;db.adminInvoices=admin.invoices||[];db.adminTickets=admin.tickets||[];
+      if(admin.operationsSettings)db.operationsSettings=admin.operationsSettings;
+      db.adminGuidePrices=Array.isArray(admin.guidePrices)?admin.guidePrices:(db.adminGuidePrices==null?null:db.adminGuidePrices);
+      db.operationsReport=admin.operationsReport||admin.conversionReport||admin.report||null;
+      if(admin.providerAvailability)db.providerAvailability=admin.providerAvailability;
+      if(admin.approvedActiveProviders!=null)db.approvedActiveProviders=admin.approvedActiveProviders;
       db.adminAds=admin.advertisements||[];db.adminMaintenancePlans=admin.maintenancePlans||[];
       db.adminMaintenanceContracts=admin.maintenanceContracts||[];db.adminMaintenanceVisits=admin.maintenanceVisits||[];db.adminWhatsApp=admin.whatsapp||null;db.adminEmail=admin.email||null;
       if(admin.maintenanceSettings)db.maintenanceSettings=admin.maintenanceSettings;
@@ -769,7 +837,7 @@ function refreshMaintenanceBox(){
 // معالجات chips مسجلة قبل هذي المعالجات، فالاختيار يتحدث أولاً ثم يظهر الصندوق مباشرة بدون تأخير.
 document.getElementById("reqType").addEventListener("click",refreshMaintenanceBox);
 document.getElementById("reqUrgency").addEventListener("click",refreshMaintenanceBox);
-document.getElementById("reqCat").addEventListener("click",()=>setTimeout(renderAds,0));
+document.getElementById("reqCat").addEventListener("click",()=>setTimeout(()=>{renderAds();renderProviderAvailability();renderGuidePrices()},0));
 
 /* التنقل */
 function show(view){
@@ -781,6 +849,8 @@ document.querySelectorAll("nav button[data-view]").forEach(b=>b.addEventListener
 document.getElementById("fab").addEventListener("click",()=>{show("customer");document.getElementById("reqDesc").focus()});
 document.getElementById("heroOrder").addEventListener("click",()=>{document.getElementById("orderCard").scrollIntoView({behavior:"smooth"});document.getElementById("reqDesc").focus()});
 document.getElementById("heroProvider").addEventListener("click",()=>show("provider"));
+document.getElementById("showCouponsBtn").addEventListener("click",()=>{extrasShown.coupons=true;updateCustomerExtrasVisibility();document.getElementById("couponsCard").scrollIntoView({behavior:"smooth"})});
+document.getElementById("showMaintenanceBtn").addEventListener("click",()=>{extrasShown.maintenance=true;updateCustomerExtrasVisibility();document.getElementById("maintenanceContractsCard").scrollIntoView({behavior:"smooth"})});
 
 /* إرسال طلب */
 let photoData="";
@@ -813,21 +883,32 @@ function updateRequestQuality(){
 document.getElementById("quoteSort").addEventListener("change",render);
 ["adminProviderSearch","adminProviderCat","adminProviderStatus"].forEach(id=>{const el=document.getElementById(id);if(el){el.addEventListener("input",()=>{window.adminProviderLimit=60;render()});el.addEventListener("change",()=>{window.adminProviderLimit=60;render()})}});
 document.getElementById("adminProvidersMore").addEventListener("click",()=>{window.adminProviderLimit=(window.adminProviderLimit||60)+60;render()});
+function normalizedSaudiPhone(value){let d=String(value||"").replace(/\D/g,"");if(d.startsWith("966")&&d.length===12)d="0"+d.slice(3);else if(d.startsWith("5")&&d.length===9)d="0"+d;return d}
+function phoneConfirmation(){return{phone:document.getElementById("reqPhone").value.trim(),confirmPhone:document.getElementById("reqPhoneConfirm").value.trim(),phoneConfirmed:document.getElementById("reqPhoneConfirmed").checked}}
+function validatePhoneConfirmation(){
+  const c=phoneConfirmation();
+  if(!validSaudiPhone(c.phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return false}
+  if(!c.confirmPhone||normalizedSaudiPhone(c.confirmPhone)!==normalizedSaudiPhone(c.phone)){toast("أعد كتابة نفس رقم جوالك للتأكيد، الرقمين مو متطابقين");document.getElementById("reqPhoneConfirm").focus();return false}
+  if(!c.phoneConfirmed){toast("علّم على «أكد أن هذا رقمي» قبل الإرسال");document.getElementById("reqPhoneConfirmed").focus();return false}
+  return true;
+}
 document.getElementById("sendReq").addEventListener("click",async()=>{
   if(!validateCoupon(false)){document.getElementById("reqCoupon").value="";toast("الكوبون مو صالح، كمّلنا طلبك بدونه")}
   if(API_MODE){
     const desc=document.getElementById("reqDesc").value.trim();
     const name=document.getElementById("reqName").value.trim();
     const phone=document.getElementById("reqPhone").value.trim();
-    if(!desc){toast("اكتب وش طلبك أولاً");return} if(!name){toast("اكتب اسمك");return} if(!validSaudiPhone(phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return} if(!getDistrict("req")){toast("اختر الحي");return}
+    if(!desc){toast("اكتب وش طلبك أولاً");return} if(!name){toast("اكتب اسمك");return} if(!validatePhoneConfirmation())return; if(!getDistrict("req")){toast("اختر الحي");return}
+    const phoneConf=phoneConfirmation();
     if(!customerToken){
       if(!name||!phone){toast("اكتب اسمك ورقم جوالك حتى نحفظ طلباتك");return}
-      try{const c=await api("/api/customers",{method:"POST",body:JSON.stringify({name,phone})});customerToken=c.token;localStorage.setItem("masnaek-customer-token",customerToken)}catch(e){toast(e.message);return}
+      try{const c=await api("/api/customers",{method:"POST",body:JSON.stringify({name,phone,phoneConfirmed:true,confirmPhone:phoneConf.confirmPhone})});customerToken=c.token;localStorage.setItem("masnaek-customer-token",customerToken)}catch(e){toast(e.message);return}
     }
     try{
-      const data=await api("/api/requests",{method:"POST",body:JSON.stringify({type:getType(),maintenanceUrgency:getType()==="صيانة"?getUrgency():"عادي",category:getCat(),description:desc+couponSuffix(),couponCode:appliedCoupon(),referralCode:referredByCode(),dimensions:document.getElementById("reqSize").value.trim(),district:getDistrict("req"),photoDataUrl:photoData})});
-      photoData="";document.getElementById("reqDesc").value="";document.getElementById("reqPhoto").value="";
-      toast("انحفظ طلبك "+data.request.code+" وارسلناه إلى "+data.request.invited+" مزود معتمد");
+      const data=await api("/api/requests",{method:"POST",body:JSON.stringify({type:getType(),maintenanceUrgency:getType()==="صيانة"?getUrgency():"عادي",category:getCat(),description:desc+couponSuffix(),couponCode:appliedCoupon(),referralCode:referredByCode(),dimensions:document.getElementById("reqSize").value.trim(),district:getDistrict("req"),photoDataUrl:photoData,phoneConfirmed:true,confirmPhone:phoneConf.confirmPhone})});
+      photoData="";document.getElementById("reqDesc").value="";document.getElementById("reqPhoto").value="";document.getElementById("reqPhoneConfirmed").checked=false;
+      const invitedCount=Number(data.request.invited||0);
+      toast(invitedCount>0?("انحفظ طلبك "+data.request.code+" ودعينا "+invitedCount+" مزود معتمد ونشط"):("انحفظ طلبك "+data.request.code+"، ولسا ما فيه مزود معتمد ونشط بتخصصك الحين؛ الإدارة بتراجع طلبك وتتابع توفر مزود"));
       await refreshRemote();
     }catch(e){toast(e.message)}
     return;
@@ -835,8 +916,8 @@ document.getElementById("sendReq").addEventListener("click",async()=>{
   const desc=document.getElementById("reqDesc").value.trim();
   const name=document.getElementById("reqName").value.trim();
   const phone=document.getElementById("reqPhone").value.trim();
-  if(!desc){toast("اكتب وش طلبك أولاً");return} if(!name){toast("اكتب اسمك");return} if(!validSaudiPhone(phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return}
-  const req={id:"MP-"+(++db.seq),type:getType(),maintenanceUrgency:getType()==="صيانة"?getUrgency():"عادي",cat:getCat(),desc:desc+couponSuffix(),coupon:appliedCoupon(),referral:referredByCode(),
+  if(!desc){toast("اكتب وش طلبك أولاً");return} if(!name){toast("اكتب اسمك");return} if(!validatePhoneConfirmation())return;
+  const req={id:"MP-"+(++db.seq),phoneConfirmed:true,type:getType(),maintenanceUrgency:getType()==="صيانة"?getUrgency():"عادي",cat:getCat(),desc:desc+couponSuffix(),coupon:appliedCoupon(),referral:referredByCode(),
     size:document.getElementById("reqSize").value.trim(),
     district:getDistrict("req"),
     name:document.getElementById("reqName").value.trim(),
@@ -846,7 +927,8 @@ document.getElementById("sendReq").addEventListener("click",async()=>{
   req.invited=db.providers.filter(p=>p.approved&&p.cat===req.cat).slice(0,db.settings.maxProviders).map(p=>p.id);
   db.requests.unshift(req);save();photoData="";
   document.getElementById("reqDesc").value="";document.getElementById("reqPhoto").value="";
-  toast("أرسلنا طلبك "+req.id+" إلى "+req.invited.length+" مزود معتمد");
+  document.getElementById("reqPhoneConfirmed").checked=false;
+  toast(req.invited.length?("أرسلنا طلبك "+req.id+" إلى "+req.invited.length+" مزود معتمد ونشط"):("انحفظ طلبك "+req.id+"، ولسا ما فيه مزود معتمد ونشط بتخصصك الحين"));
   render();
 });
 
@@ -1103,17 +1185,105 @@ function contractCard(c,role){
     (v.partsAmount?'<div class="muted">قطع غيار '+money(v.partsAmount)+' · هامش مسجل '+money(v.partsMarginAmount)+'</div>':"")+
     (role==="provider"&&v.status==="مجدولة"?'<div class="row"><div><label>قطع الغيار (ر.س)</label><input id="visit-parts-'+v.id+'" type="number" min="0" step="any" value="0"></div><div><label>هامش قطع الغيار %</label><input id="visit-margin-'+v.id+'" type="number" min="0" step="any" value="0"></div></div><p></p><button type="button" class="btn small green" onclick="completeVisit(\''+v.id+'\')">علّم الزيارة تمت</button>':"")+'</div>').join("");
   return '<div class="item"><div class="row" style="align-items:center"><h3>'+esc(c.code)+' — '+esc(c.facilityName)+'</h3><span class="tag '+(c.status==="نشط"?"done":"wait")+'">'+esc(c.status)+'</span></div>'+
-    '<p class="muted">'+esc(c.category)+' · '+esc(c.city)+(c.district?" · "+esc(c.district):"")+' · '+money(c.monthlyPrice)+' شهرياً · '+c.visitsPerMonth+' زيارة/شهر</p>'+
+    '<p class="muted">'+esc(c.category)+' · '+esc(c.city)+(c.district?" · "+esc(c.district):"")+' · '+(Number(c.monthlyPrice)>0?money(c.monthlyPrice)+' شهرياً':'القيمة تحدده الإدارة')+' · '+c.visitsPerMonth+' زيارة/شهر</p>'+
     '<p class="muted">الدفع: '+esc(c.paymentStatus)+' للمزود مباشرة · عمولة المنصة على المزود بفاتورة'+(c.providerName?" · المزود: "+esc(c.providerName):" · بانتظار إسناد مزود")+
     (role==="provider"&&c.customerName?" · العميل: "+esc(c.customerName)+" "+esc(c.customerPhone||""):"")+'</p>'+visits+'</div>';
 }
+
+/* ===== توفر المزودين المعتمدين والنشطين: من bootstrap بس، وبدون ادعاء عند غياب الحقل ===== */
+function providerAvailabilityInfo(){
+  const pa=db.providerAvailability;
+  let total=null;
+  if(typeof pa==="number"&&isFinite(pa))total=pa;
+  else if(pa&&typeof pa==="object"){
+    const v=(pa.approvedActiveProviders!=null?pa.approvedActiveProviders:(pa.approved_active_providers!=null?pa.approved_active_providers:(pa.total!=null?pa.total:pa.count)));
+    if(v!=null&&isFinite(Number(v)))total=Number(v);
+  }
+  if(total==null&&db.approvedActiveProviders!=null&&isFinite(Number(db.approvedActiveProviders)))total=Number(db.approvedActiveProviders);
+  const byCategory=(pa&&typeof pa==="object"&&(pa.byCategory||pa.by_category))||null;
+  return{known:total!=null,total:total,byCategory:byCategory};
+}
+function renderProviderAvailability(){
+  const title=document.getElementById("heroTitle"),lead=document.getElementById("heroLead"),
+        trust=document.getElementById("providerAvailabilityTrust"),intro=document.getElementById("orderIntro");
+  if(!title||!lead||!trust||!intro)return;
+  const en=localStorage.getItem("masnaek-lang")==="en";
+  const info=providerAvailabilityInfo();
+  const cat=(typeof getCat==="function")?getCat():"";
+  let catCount=null;
+  if(info.byCategory&&cat&&info.byCategory[cat]!=null&&isFinite(Number(info.byCategory[cat])))catCount=Number(info.byCategory[cat]);
+  if(info.known&&info.total>0&&catCount!==0){
+    title.textContent=en?"Request once… compare blind quotes from approved, active providers":"اطلب مرة وحدة… وقارن عروضاً عمياء من مزودين معتمدين ونشطين";
+    lead.textContent=en
+      ?("There "+(catCount!=null?(catCount===1?"is 1 approved, active provider":"are "+catCount+" approved, active providers")+" in this trade right now.":(info.total===1?"is 1 approved, active provider":"are "+info.total+" approved, active providers")+" right now.")+" Describe your request in a minute and compare price, duration and warranty. Your details stay hidden until you choose.")
+      :("فيه الحين "+(catCount!=null?catCount+" مزود معتمد ونشط بتخصص "+cat:info.total+" مزود معتمد ونشط")+". اكتب طلبك بدقيقة، وتوصلك الأسعار ومدة التنفيذ والضمان، واختر الأنسب لك. بياناتك ما تظهر لأي مزود قبل ما تختار عرضه.");
+    trust.textContent=en?(info.total+" approved, active provider"+(info.total===1?"":"s")+" now"):("فيه "+info.total+" مزود معتمد ونشط الحين");
+    intro.textContent=en?"Describe your request and approved, active providers in the same trade will be invited without your details. Each sends a blind quote without seeing the others. Compare and choose the best."
+      :"اكتب طلبك وراح توصل دعوة لمزودين معتمدين ونشطين بنفس التخصص بدون بياناتك، وكل واحد يقدّم عرضه بدون ما يشوف عروض غيره. قارن بينهم واختر الأنسب لك.";
+  }else if(info.known&&(info.total===0||catCount===0)){
+    title.textContent=en?"Request once… and we will tell you honestly when a provider is available":"اطلب مرة وحدة… وبنقولك بوضوح متى يتوفر مزود";
+    lead.textContent=en
+      ?("There are no approved, active providers"+(catCount===0&&info.total>0?" in this trade":"")+" yet. You can still send your request; admin will review it and follow up when a provider becomes available, with no promise of quote timing. Your details stay hidden until you choose a quote.")
+      :("لسا ما فيه مزودين معتمدين ونشطين"+(catCount===0&&info.total>0?" بتخصص "+cat:"")+" الحين. تقدر تسجل طلبك والإدارة تراجعه وتتابعه لين يتوفر مزود بتخصصك، وبدون وعد بموعد عروض. بياناتك ما تظهر لأي مزود قبل ما تختار عرضه.");
+    trust.textContent=en?"No approved, active provider yet":"لسا ما فيه مزود معتمد ونشط";
+    intro.textContent=en?"Describe your request. There is no approved, active provider in this trade yet, so admin will review your request and follow up when one becomes available. We will not promise quotes before a provider exists."
+      :"اكتب طلبك. لسا ما فيه مزود معتمد ونشط بنفس التخصص الحين، فالإدارة بتراجع طلبك وتتابعه لين يتوفر مزود، وبدون وعد بعروض قبل وجود مزود.";
+  }else{
+    title.textContent=en?"Request once… compare blind quotes without revealing your details":"اطلب مرة وحدة… وقارن عروضاً عمياء بدون ما تنكشف بياناتك";
+    lead.textContent=en?"Describe your request in a minute. If approved, active providers are available in your trade, we invite them without your name or mobile and you compare price, duration and warranty. If none is available yet, we will say so clearly instead of promising quotes that have not arrived."
+      :"اكتب طلبك بدقيقة. إذا فيه مزودين معتمدين ونشطين بتخصصك، نوصلهم طلبك بدون اسمك وجوالك وتقارن الأسعار ومدة التنفيذ والضمان. وإذا ما توفر مزود الحين، بنقولك بوضوح بدل ما نعدك بعروض ما وصلت.";
+    trust.textContent=en?"Invitations go to approved, active providers only":"الدعوة للمعتمدين والنشطين بس";
+    intro.textContent=en?"Describe your request. If approved, active providers are available in the same trade, they will be invited without your details and each sends a blind quote. Compare and choose the best."
+      :"اكتب طلبك، وإذا توفر مزودين معتمدين ونشطين بنفس التخصص راح توصلهم دعوة بدون بياناتك، وكل واحد يقدّم عرضه بدون ما يشوف عروض غيره. قارن بينهم واختر الأنسب لك.";
+  }
+}
+/* ===== أسعار إرشادية: منشورة من bootstrap بس ===== */
+function guidePriceRange(g){
+  const min=Number(g.minPrice!=null?g.minPrice:(g.priceMin!=null?g.priceMin:(g.min_amount!=null?g.min_amount:g.price)));
+  const max=Number(g.maxPrice!=null?g.maxPrice:(g.priceMax!=null?g.priceMax:g.max_amount));
+  const hasMin=isFinite(min)&&min>0,hasMax=isFinite(max)&&max>0;
+  if(hasMin&&hasMax&&max>min)return"من "+money(min)+" إلى "+money(max);
+  if(hasMin)return money(min);
+  if(hasMax)return"لين "+money(max);
+  return"";
+}
+function publishedGuidePrices(list){
+  return (Array.isArray(list)?list:[]).filter(g=>g&&g.active!==false&&g.published!==false&&guidePriceRange(g));
+}
+function renderGuidePrices(){
+  const card=document.getElementById("guidePricesCard"),box=document.getElementById("guidePricesList");
+  if(!card||!box)return;
+  const list=publishedGuidePrices(db.guidePrices);
+  card.classList.toggle("hidden",!list.length);
+  if(!list.length){box.innerHTML="";return}
+  box.innerHTML=list.map(g=>'<div class="item"><b>'+esc(g.title||g.name||g.service||g.label||"خدمة")+'</b>'+
+    ((g.category||g.cat)?' <span class="tag">'+esc(g.category||g.cat)+'</span>':"")+
+    '<div class="price">'+esc(guidePriceRange(g))+(g.unit?' <span class="muted">'+esc(g.unit)+'</span>':"")+'</div>'+
+    '<div class="muted">'+esc([g.city,g.description||g.desc||g.notes].filter(Boolean).join(" · "))+'</div></div>').join("");
+}
+/* ===== تبسيط أول شاشة: الكوبونات وعقود الصيانة بعد أول طلب/حساب أو بفتح يدوي ===== */
+function updateCustomerExtrasVisibility(){
+  const returning=(API_MODE&&!!customerToken)||(db.requests||[]).length>0;
+  const hasContract=(db.customerMaintenanceContracts||[]).length>0;
+  const showCoupons=returning||extrasShown.coupons;
+  const showMaintenance=returning||hasContract||extrasShown.maintenance;
+  const coupons=document.getElementById("couponsCard"),maint=document.getElementById("maintenanceContractsCard"),
+        couponField=document.getElementById("couponField"),more=document.getElementById("moreServicesCard"),
+        btnC=document.getElementById("showCouponsBtn"),btnM=document.getElementById("showMaintenanceBtn");
+  if(coupons)coupons.classList.toggle("hidden",!showCoupons);
+  if(couponField)couponField.classList.toggle("hidden",!showCoupons);
+  if(maint)maint.classList.toggle("hidden",!showMaintenance);
+  if(btnC){btnC.classList.toggle("hidden",showCoupons);btnC.setAttribute("aria-expanded",String(showCoupons))}
+  if(btnM){btnM.classList.toggle("hidden",showMaintenance);btnM.setAttribute("aria-expanded",String(showMaintenance))}
+  if(more)more.classList.toggle("hidden",showCoupons&&showMaintenance);
+}
 function renderMaintenance(){
   refreshMaintenanceBox();
-  const plans=db.maintenancePlans||[];
+  const plans=(db.maintenancePlans||[]).filter(pl=>pl&&pl.active!==false&&pl.published!==false);
   const planBox=document.getElementById("maintenancePlans");
-  if(planBox)planBox.innerHTML=plans.length?plans.map(pl=>'<div class="item"><b>'+esc(pl.name)+'</b> <span class="tag">'+esc(pl.category)+'</span><div class="price">'+money(pl.monthlyPrice)+' شهرياً</div><div class="muted">'+pl.visitsPerMonth+' زيارة بالشهر · '+esc(pl.city)+(pl.description?" · "+esc(pl.description):"")+'</div></div>').join(""):'<p class="muted">ما فيه خطط صيانة منشورة للحين، تقدر تطلب عقداً مخصصاً.</p>';
+  if(planBox)planBox.innerHTML=plans.length?plans.map(pl=>'<div class="item"><b>'+esc(pl.name)+'</b> <span class="tag">'+esc(pl.category)+'</span>'+(Number(pl.monthlyPrice)>0?'<div class="price">'+money(pl.monthlyPrice)+' شهرياً</div>':'<div class="muted">السعر تحدده الإدارة قبل تفعيل الخطة</div>')+'<div class="muted">'+pl.visitsPerMonth+' زيارة بالشهر · '+esc(pl.city)+(pl.description?" · "+esc(pl.description):"")+'</div></div>').join(""):'<p class="muted">ما فيه خطط صيانة منشورة للحين، تقدر تطلب عقداً مخصصاً.</p>';
   const sel=document.getElementById("contractPlan");
-  if(sel){const current=sel.value;sel.innerHTML='<option value="">عقد مخصص بدون خطة</option>'+plans.map(pl=>'<option value="'+pl.id+'">'+esc(pl.name)+' — '+money(pl.monthlyPrice)+' شهرياً</option>').join("");sel.value=current}
+  if(sel){const current=sel.value;sel.innerHTML='<option value="">عقد مخصص بدون خطة</option>'+plans.map(pl=>'<option value="'+pl.id+'">'+esc(pl.name)+(Number(pl.monthlyPrice)>0?' — '+money(pl.monthlyPrice)+' شهرياً':' — السعر تحدده الإدارة')+'</option>').join("");sel.value=current}
   const mine=document.getElementById("myMaintenanceContracts");
   if(mine)mine.innerHTML=(db.customerMaintenanceContracts||[]).length?(db.customerMaintenanceContracts||[]).map(c=>contractCard(c,"customer")).join(""):'<p class="muted">ما عندك عقود صيانة للحين.</p>';
   const prov=document.getElementById("providerMaintenanceContracts");
@@ -1258,7 +1428,8 @@ function render(){
     :(adminSession?"أنت داخل الإدارة الحين. الجلسة تنتهي من نفسها بعد 12 ساعة."
       :(adminSetupRequired?"ما فيه حساب إدارة للحين. أنشئ أول حساب مرة وحدة برمز إعداد الإدارة من Cloudflare."
         :"سجّل دخولك باسم حساب الإدارة وكلمة السر. الجلسة تنتهي من نفسها بعد 12 ساعة."));
-  renderAds();renderMaintenance();renderAdminAdsMaintenance();renderWhatsApp();renderEmail();
+  renderProviderAvailability();renderGuidePrices();updateCustomerExtrasVisibility();
+  renderAds();renderMaintenance();renderAdminAdsMaintenance();renderWhatsApp();renderEmail();renderOperationsAdmin();
   document.getElementById("stAds").textContent=m.active_ads??0;
   document.getElementById("stMaintenance").textContent=m.maintenance_requests??0;
   document.getElementById("stEmergency").textContent=m.emergency_requests??0;
@@ -1363,7 +1534,7 @@ function renderAdminAdsMaintenance(){
     '<div class="stat"><b>'+(m.amount_mismatches||0)+'</b>اختلاف قيمة شغل</div>'+
     '<div class="stat"><b>'+(m.off_platform_reports||0)+'</b>بلاغ خروج بره التطبيق</div></div>';
   const plansBox=document.getElementById("adminMaintenancePlans");
-  if(plansBox)plansBox.innerHTML=(db.adminMaintenancePlans||[]).length?(db.adminMaintenancePlans||[]).map(pl=>'<div class="item"><b>'+esc(pl.name)+'</b> <span class="tag">'+esc(pl.category)+'</span> <span class="tag '+(pl.active?"done":"wait")+'">'+(pl.active?"مفعّلة":"موقوفة")+'</span><div class="muted">'+money(pl.monthlyPrice)+' شهرياً · '+pl.visitsPerMonth+' زيارة/شهر · '+esc(pl.city)+'</div><button type="button" class="btn small ghost" onclick="editPlan(\''+pl.id+'\')">عدّل الخطة</button></div>').join("")
+  if(plansBox)plansBox.innerHTML=(db.adminMaintenancePlans||[]).length?(db.adminMaintenancePlans||[]).map(pl=>'<div class="item"><b>'+esc(pl.name)+'</b> <span class="tag">'+esc(pl.category)+'</span> <span class="tag '+(pl.active?"done":"wait")+'">'+(pl.active?"منشورة":"موقوفة")+'</span><div class="muted">'+(Number(pl.monthlyPrice)>0?money(pl.monthlyPrice)+' شهرياً':'بدون سعر مضبوط — ما تننشر لين تحط سعرها')+' · '+pl.visitsPerMonth+' زيارة/شهر · '+esc(pl.city)+'</div><div class="row"><button type="button" class="btn small ghost" onclick="editPlan(\''+pl.id+'\')">عدّل الخطة</button><button type="button" class="btn small ghost" onclick="togglePlan(\''+pl.id+'\','+(!pl.active)+')">'+(pl.active?"أوقف النشر":"انشر الخطة")+'</button></div></div>').join("")
     :'<p class="muted">ما فيه خطط صيانة للحين.</p>';
   const contractsBox=document.getElementById("adminMaintenanceContracts");
   if(contractsBox)contractsBox.innerHTML=(db.adminMaintenanceContracts||[]).length?(db.adminMaintenanceContracts||[]).map(c=>{
@@ -1457,6 +1628,154 @@ document.getElementById("processEmail").addEventListener("click",async()=>{
     toast(r.sent?("أرسلنا "+r.sent+" إشعار إيميل"):r.waitingConfig?("لسه بانتظار الربط: "+r.waitingConfig+" إشعار"):"ما فيه إشعارات إيميل جاهزة للإرسال");
     await refreshRemote()}catch(e){toast(e.message)}
 });
+
+/* ===== تشغيل وتصعيد وتحصيل وأسعار إرشادية (إدارة) ===== */
+function opsNum(id){const v=document.getElementById(id).value.trim();return v===""?null:Number(v)}
+function opsBool(id){const v=document.getElementById(id).value;return v===""?null:v==="1"}
+function setOpsField(id,value){const el=document.getElementById(id);if(!el||document.activeElement===el)return;el.value=(value==null?"":(typeof value==="boolean"?(value?"1":"0"):String(value)))}
+let lastOperationsSettingsJson="";
+function renderOperationsAdmin(){
+  const os=db.operationsSettings||{};
+  const osJson=db.operationsSettings?JSON.stringify(db.operationsSettings):"";
+  if(db.operationsSettings&&osJson!==lastOperationsSettingsJson){
+    lastOperationsSettingsJson=osJson;
+    setOpsField("opsEscalationEnabled",os.escalationEnabled);
+    setOpsField("opsEscalationAfterHours",os.escalationAfterHours);
+    setOpsField("opsReinviteEnabled",os.reinviteEnabled);
+    setOpsField("opsReinviteAfterHours",os.reinviteAfterHours);
+    setOpsField("opsReinviteMaxRounds",os.reinviteMaxRounds);
+    setOpsField("opsCommissionDueDays",os.commissionDueDays);
+    setOpsField("opsCommissionReminderAfterDays",os.commissionReminderAfterDays);
+    setOpsField("opsSuspendOverdueEnabled",os.suspendOverdueEnabled);
+    setOpsField("opsSuspendWarningDays",os.suspendWarningDays);
+    setOpsField("opsSuspendAfterOverdueDays",os.suspendAfterOverdueDays);
+  }
+  renderOperationsReport();
+  renderAdminGuidePrices();
+}
+function reportValue(report,metrics,keys){
+  for(const k of keys){if(report&&report[k]!=null)return report[k]}
+  for(const k of keys){if(metrics&&metrics[k]!=null)return metrics[k]}
+  return null;
+}
+function renderOperationsReport(){
+  const box=document.getElementById("operationsReport");if(!box)return;
+  const report=db.operationsReport||null,m=db.adminMetrics||{};
+  const total=reportValue(report,m,["requestsTotal","totalRequests","requests"]);
+  const withQuotes=reportValue(report,m,["requestsWithQuotes","withQuotes","requests_with_quotes"]);
+  const chosen=reportValue(report,m,["chosenRequests","chosen","closedRequests"]);
+  const completed=reportValue(report,m,["completedRequests","completed","completed_requests"]);
+  let conversion=reportValue(report,m,["conversionRate","conversion","closeRate"]);
+  if(conversion==null&&total!=null&&Number(total)>0&&chosen!=null)conversion=Math.round(Number(chosen)/Number(total)*1000)/10;
+  const stats=[];
+  const add=(value,label,fmt)=>{if(value!=null&&isFinite(Number(value)))stats.push('<div class="stat"><b>'+esc(fmt?fmt(Number(value)):String(value))+'</b>'+esc(label)+'</div>')};
+  add(total,"طلب وصل");
+  add(withQuotes,"طلب وصله عرض");
+  add(chosen,"طلب تم اختيار عرض فيه");
+  add(completed,"طلب مكتمل");
+  add(conversion,"نسبة الإقفال %",v=>v+"%");
+  add(reportValue(report,m,["quotesTotal","totalQuotes","quotes"]),"عرض سعر");
+  add(reportValue(report,m,["avgMinutesFirstQuote","avg_minutes_first_quote"]),"دقيقة لأول عرض",v=>Math.round(v));
+  add(reportValue(report,m,["overdueFirstResponse","overdue_first_response","escalatedRequests","escalated_requests"]),"طلب متأخر/مصعّد");
+  add(reportValue(report,m,["reinvitedRequests","reinvited_requests","reinviteRounds"]),"طلب/جولة إعادة دعوة");
+  add(reportValue(report,m,["overdueInvoices","overdue_invoices"]),"فاتورة عمولة متأخرة");
+  add(reportValue(report,m,["commissionDue","commission_due","unpaid_total"]),"عمولة مستحقة غير مدفوعة",v=>money(v));
+  add(reportValue(report,m,["commissionPaid","commission_paid"]),"عمولة محصلة",v=>money(v));
+  add(reportValue(report,m,["suspendedOverdueProviders","suspended_overdue_providers","suspendedProviders"]),"مزود موقوف لتأخر سداد");
+  if(!stats.length){box.innerHTML='<p class="muted">ما وصل تقرير تحويل/تشغيل من الباك إند للحين.</p>';return}
+  let funnel="";
+  if(total!=null&&withQuotes!=null&&chosen!=null){
+    const pct=(a,b)=>Number(b)>0?Math.round(Number(a)/Number(b)*1000)/10:0;
+    funnel='<p class="muted">مسار التحويل: '+esc(total)+' طلب ← '+esc(withQuotes)+' وصله عرض ('+pct(withQuotes,total)+'%) ← '+esc(chosen)+' تم اختيار عرض فيه ('+pct(chosen,total)+'% من الطلبات'+(completed!=null?' ← '+esc(completed)+' مكتمل':'')+').</p>';
+  }
+  box.innerHTML=funnel+'<div class="stats">'+stats.join("")+'</div>';
+}
+function renderAdminGuidePrices(){
+  const box=document.getElementById("adminGuidePrices");if(!box)return;
+  const fromAdmin=Array.isArray(db.adminGuidePrices);
+  const list=fromAdmin?db.adminGuidePrices:(db.guidePrices||[]);
+  const note=fromAdmin?"":'<p class="muted">القائمة الحين من الأسعار المنشورة بس؛ الباك إند ما أرسل كل الأسعار الإرشادية للإدارة للحين.</p>';
+  if(!list.length){box.innerHTML=note+'<p class="muted">ما فيه أسعار إرشادية للحين. أضف سعراً وخلّه موقوف لين تراجعه، وبعدها انشره.</p>';return}
+  box.innerHTML=note+list.map(g=>{
+    const active=g.active!==false&&g.published!==false;
+    return '<div class="item"><b>'+esc(g.title||g.name||g.service||g.label||"خدمة")+'</b>'+
+    ((g.category||g.cat)?' <span class="tag">'+esc(g.category||g.cat)+'</span>':"")+
+    ' <span class="tag '+(active?"done":"wait")+'">'+(active?"منشور":"موقوف")+'</span>'+
+    '<div class="muted">'+esc(guidePriceRange(g)||"بدون سعر مضبوط — ما يننشر")+(g.unit?" "+esc(g.unit):"")+(g.city?" · "+esc(g.city):"")+'</div>'+
+    '<div class="row"><button type="button" class="btn small ghost" onclick="editGuidePrice(\''+g.id+'\')">عدّل</button>'+
+    '<button type="button" class="btn small ghost" onclick="toggleGuidePrice(\''+g.id+'\','+(!active)+')">'+(active?"أوقف النشر":"انشر السعر")+'</button></div></div>';
+  }).join("");
+}
+window.editGuidePrice=function(id){
+  const list=Array.isArray(db.adminGuidePrices)?db.adminGuidePrices:(db.guidePrices||[]);
+  const g=list.find(x=>String(x.id)===String(id));if(!g)return;
+  document.getElementById("guidePriceId").value=g.id;
+  document.getElementById("guidePriceTitle").value=g.title||g.name||g.service||g.label||"";
+  document.getElementById("guidePriceCategory").value=g.category||g.cat||"";
+  document.getElementById("guidePriceCity").value=g.city||"الرياض";
+  const min=g.minPrice!=null?g.minPrice:(g.priceMin!=null?g.priceMin:(g.min_amount!=null?g.min_amount:g.price));
+  const max=g.maxPrice!=null?g.maxPrice:(g.priceMax!=null?g.priceMax:g.max_amount);
+  document.getElementById("guidePriceMin").value=(min==null?"":min);
+  document.getElementById("guidePriceMax").value=(max==null?"":max);
+  document.getElementById("guidePriceUnit").value=g.unit||"";
+  document.getElementById("guidePriceDesc").value=g.description||g.desc||g.notes||"";
+  document.getElementById("guidePriceActive").value=(g.active!==false&&g.published!==false)?"1":"0";
+  document.getElementById("guidePriceTitle").focus();
+};
+window.toggleGuidePrice=async function(id,active){
+  const list=Array.isArray(db.adminGuidePrices)?db.adminGuidePrices:(db.guidePrices||[]);
+  const g=list.find(x=>String(x.id)===String(id));
+  if(active&&!(g&&guidePriceRange(g))){toast("حط قيمة للسعر الإرشادي قبل نشره؛ ما فيه سعر افتراضي");if(g)editGuidePrice(id);return}
+  if(!confirm(active?"تنشر السعر الإرشادي للعميل؟":"توقف نشر السعر الإرشادي عن العميل؟"))return;
+  try{await api("/api/admin/guide-prices/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({active:!!active,published:!!active})});
+    toast(active?"نشرنا السعر الإرشادي":"أوقفنا نشر السعر الإرشادي");await refreshRemote()}catch(e){toast(e.message)}
+};
+document.getElementById("clearGuidePrice").addEventListener("click",()=>{
+  ["guidePriceId","guidePriceTitle","guidePriceMin","guidePriceMax","guidePriceUnit","guidePriceDesc"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("guidePriceCategory").value="";document.getElementById("guidePriceCity").value="الرياض";
+  document.getElementById("guidePriceActive").value="0";
+});
+document.getElementById("saveGuidePrice").addEventListener("click",async()=>{
+  const id=document.getElementById("guidePriceId").value;
+  const minRaw=document.getElementById("guidePriceMin").value.trim(),maxRaw=document.getElementById("guidePriceMax").value.trim();
+  const body={title:document.getElementById("guidePriceTitle").value.trim(),
+    category:document.getElementById("guidePriceCategory").value||null,
+    city:document.getElementById("guidePriceCity").value.trim()||"الرياض",
+    minPrice:minRaw===""?null:Number(minRaw),maxPrice:maxRaw===""?null:Number(maxRaw),
+    unit:document.getElementById("guidePriceUnit").value.trim(),
+    description:document.getElementById("guidePriceDesc").value.trim(),
+    active:document.getElementById("guidePriceActive").value==="1"};
+  body.published=body.active;
+  if(!body.title){toast("اكتب اسم الخدمة للسعر الإرشادي");return}
+  if(!(Number(body.minPrice)>0)&&!(Number(body.maxPrice)>0)){toast("حط قيمة للسعر الإرشادي؛ ما فيه سعر افتراضي");return}
+  if(Number(body.minPrice)>0&&Number(body.maxPrice)>0&&body.maxPrice<body.minPrice){toast("قيمة «إلى» لازم تكون أكبر من أو تساوي قيمة «من»");return}
+  try{
+    await api(id?"/api/admin/guide-prices/"+encodeURIComponent(id):"/api/admin/guide-prices",
+      {method:id?"PATCH":"POST",body:JSON.stringify(body)});
+    toast(body.active?"انحفظ السعر الإرشادي واننشر للعميل":"انحفظ السعر الإرشادي موقوف، وما يظهر للعميل");
+    document.getElementById("clearGuidePrice").click();await refreshRemote();
+  }catch(e){toast(e.message)}
+});
+document.getElementById("saveOperationsSettings").addEventListener("click",async()=>{
+  const operationsSettings={
+    escalationEnabled:opsBool("opsEscalationEnabled"),
+    escalationAfterHours:opsNum("opsEscalationAfterHours"),
+    reinviteEnabled:opsBool("opsReinviteEnabled"),
+    reinviteAfterHours:opsNum("opsReinviteAfterHours"),
+    reinviteMaxRounds:opsNum("opsReinviteMaxRounds"),
+    commissionDueDays:opsNum("opsCommissionDueDays"),
+    commissionReminderAfterDays:opsNum("opsCommissionReminderAfterDays"),
+    suspendOverdueEnabled:opsBool("opsSuspendOverdueEnabled"),
+    suspendWarningDays:opsNum("opsSuspendWarningDays"),
+    suspendAfterOverdueDays:opsNum("opsSuspendAfterOverdueDays")};
+  if(operationsSettings.escalationEnabled&&!(operationsSettings.escalationAfterHours>0)){toast("حط بعد كم ساعة يتصعد الطلب بدون أول عرض");return}
+  if(operationsSettings.reinviteEnabled&&(!(operationsSettings.reinviteAfterHours>0)||!(operationsSettings.reinviteMaxRounds>0))){toast("حط توقيت إعادة الدعوة وأقصى جولاتها");return}
+  if(operationsSettings.suspendOverdueEnabled&&!(operationsSettings.suspendAfterOverdueDays>0)){toast("حط بعد كم يوم تأخر يوقف المزود عن استقبال الطلبات");return}
+  try{
+    await api("/api/admin/settings",{method:"PUT",body:JSON.stringify({operationsSettings})});
+    toast("انحفظت إعدادات التشغيل عند الباك إند");await refreshRemote();
+  }catch(e){toast(e.message)}
+});
 document.getElementById("saveMaintenanceSettings").addEventListener("click",async()=>{
   try{
     await api("/api/admin/settings",{method:"PUT",body:JSON.stringify({maintenanceSettings:{
@@ -1477,15 +1796,25 @@ window.editPlan=function(id){
 };
 document.getElementById("clearPlan").addEventListener("click",()=>{
   ["planId","planName","planPrice","planDesc"].forEach(id=>document.getElementById(id).value="");
-  document.getElementById("planVisits").value="1";document.getElementById("planActive").value="1";
+  document.getElementById("planVisits").value="1";document.getElementById("planActive").value="0";
 });
+window.togglePlan=async function(id,active){
+  const pl=(db.adminMaintenancePlans||[]).find(x=>x.id===id);
+  if(active&&!(Number(pl&&pl.monthlyPrice)>0)){toast("حط سعر شهري للخطة قبل نشرها؛ ما فيه سعر افتراضي");if(pl)editPlan(id);return}
+  if(!confirm(active?"تنشر خطة الصيانة للعميل؟":"توقف نشر خطة الصيانة عن العميل؟"))return;
+  try{await api("/api/admin/maintenance/plans/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({active:!!active,published:!!active})});
+    toast(active?"نشرنا خطة الصيانة":"أوقفنا نشر خطة الصيانة");await refreshRemote()}catch(e){toast(e.message)}
+};
 document.getElementById("savePlan").addEventListener("click",async()=>{
   const id=document.getElementById("planId").value;
+  const priceRaw=document.getElementById("planPrice").value.trim();
   const body={name:document.getElementById("planName").value.trim(),category:document.getElementById("planCategory").value,
-    city:document.getElementById("planCity").value.trim()||"الرياض",monthlyPrice:parseFloat(document.getElementById("planPrice").value||"0"),
+    city:document.getElementById("planCity").value.trim()||"الرياض",monthlyPrice:priceRaw===""?null:parseFloat(priceRaw),
     visitsPerMonth:parseInt(document.getElementById("planVisits").value||"1",10),
     description:document.getElementById("planDesc").value.trim(),active:document.getElementById("planActive").value==="1"};
+  body.published=body.active;
   if(!body.name){toast("اكتب اسم خطة الصيانة");return}
+  if(body.active&&!(Number(body.monthlyPrice)>0)){toast("حط سعر شهري للخطة قبل نشرها؛ ما فيه سعر افتراضي");return}
   try{await api(id?"/api/admin/maintenance/plans/"+encodeURIComponent(id):"/api/admin/maintenance/plans",
     {method:id?"PATCH":"POST",body:JSON.stringify(body)});toast("انحفظت خطة الصيانة");await refreshRemote()}catch(e){toast(e.message)}
 });
@@ -1515,7 +1844,8 @@ document.getElementById("sendMaintenanceContract").addEventListener("click",asyn
   if(!customerToken){
     const name=document.getElementById("reqName").value.trim(),phone=document.getElementById("reqPhone").value.trim();
     if(!name||!validSaudiPhone(phone)){toast("اكتب اسمك وجوالك في نموذج الطلب فوق أولاً");return}
-    try{const c=await api("/api/customers",{method:"POST",body:JSON.stringify({name,phone})});
+    if(!validatePhoneConfirmation())return;
+    try{const c=await api("/api/customers",{method:"POST",body:JSON.stringify({name,phone,phoneConfirmed:true,confirmPhone:phoneConfirmation().confirmPhone})});
       customerToken=c.token;localStorage.setItem("masnaek-customer-token",customerToken)}catch(e){toast(e.message);return}
   }
   try{
@@ -1801,7 +2131,7 @@ document.querySelectorAll(".useCoupon").forEach(b=>b.addEventListener("click",()
   document.getElementById("reqCoupon").value=b.dataset.code;validateCoupon(false);
   document.getElementById("reqDesc").focus();toast(lang==="en"?"Coupon added to your request":"أضفنا الكوبون لطلبك");
 }));
-const savedCoupon=localStorage.getItem("masnaek-coupon");if(savedCoupon)document.getElementById("reqCoupon").value=savedCoupon;
+const savedCoupon=localStorage.getItem("masnaek-coupon");if(savedCoupon){document.getElementById("reqCoupon").value=savedCoupon;extrasShown.coupons=true}
 let myRef=localStorage.getItem("masnaek-my-ref");
 if(!myRef){myRef="MP-"+Math.random().toString(36).slice(2,8).toUpperCase();localStorage.setItem("masnaek-my-ref",myRef)}
 function refLink(){return location.origin+location.pathname+"?ref="+encodeURIComponent(myRef)}
@@ -1835,7 +2165,7 @@ const EN={
 "صار خطأ بالخادم، حاول مرة ثانية وإذا تكرر تواصل مع الدعم":"A server error occurred. Try again, and contact support if it repeats",
 "وضع تجربة على هالجهاز بس: قاعدة البيانات المشتركة ما ارتبطت للحين":"Local trial mode: shared database is not connected yet",
 "اطلب خدمتك":"Request a service",
-"اكتب طلبك وراح يوصّل لمزودين معتمدين بنفس التخصص، وكل واحد يقدّم عرضه بدون ما يشوف بياناتك أو عروض غيره. قارن بينهم واختر الأنسب لك.":"Describe your request and approved providers in the same trade will send blind quotes without seeing your details or each other's offers. Compare and choose the best.",
+"اكتب طلبك، وإذا توفر مزودين معتمدين ونشطين بنفس التخصص راح توصلهم دعوة بدون بياناتك، وكل واحد يقدّم عرضه بدون ما يشوف عروض غيره. قارن بينهم واختر الأنسب لك.":"Describe your request. If approved, active providers are available in the same trade, they will be invited without your details and each sends a blind quote. Compare and choose the best.",
 "نوع الطلب":"Request type","التخصص":"Trade","تصنيع":"Manufacturing","صيانة":"Maintenance","توريد":"Supply",
 "حديد":"Iron","ألومنيوم":"Aluminium","خشب":"Wood","زجاج":"Glass","ستانلس ستيل":"Stainless steel",
 "وش طلبك؟":"Request description","المقاسات":"Dimensions","الحي":"District","اسمك":"Your name","رقم جوالك":"Mobile number",
@@ -1892,10 +2222,10 @@ const EN={
 "ما فيه مزودين للحين.":"No providers yet.","سجّل دخولك للإدارة حتى تشوف كل الطلبات.":"Sign in to admin to view all requests.",
 "ما فيه طلبات للحين.":"No requests yet.",
 "الطلبات والعروض محفوظة بقاعدة بيانات مشتركة وتوصل بين الأجهزة. البيانات التجريبية موسومة وتقدر الإدارة تحذفها.":"Requests and quotes are stored in a shared database across devices. Demo data is marked and can be deleted by admin.",
-"اطلب مرة وحدة… وقارن عروضاً عمياء من مزودين معتمدين":"Request once… compare blind quotes from approved providers",
-"ما يحتاج تلفّ على الورش: اكتب طلبك بدقيقة، وتوصلك الأسعار ومدة التنفيذ والضمان، واختر الأنسب لك. بياناتك ما تظهر لأي مزود قبل ما تختار عرضه.":"Skip visiting workshops: describe your request in a minute, receive price, duration and warranty, and choose the best. Your details stay hidden until you choose.",
+"اطلب مرة وحدة… وقارن عروضاً عمياء بدون ما تنكشف بياناتك":"Request once… compare blind quotes without revealing your details",
+"اكتب طلبك بدقيقة. إذا فيه مزودين معتمدين ونشطين بتخصصك، نوصلهم طلبك بدون اسمك وجوالك وتقارن الأسعار ومدة التنفيذ والضمان. وإذا ما توفر مزود الحين، بنقولك بوضوح بدل ما نعدك بعروض ما وصلت.":"Describe your request in a minute. If approved, active providers are available in your trade, we invite them without your name or mobile and you compare price, duration and warranty. If none is available yet, we will say so clearly instead of promising quotes that have not arrived.",
 "اكتب طلبك والمقاسات والحي":"Describe the request, dimensions and district","توصلك عروض عمياء وقارن بينها":"Receive and compare blind quotes","اختر العرض وبعدها تظهر بيانات المزود":"Choose a quote to reveal the provider",
-"ابدأ طلبك الحين":"Start your request","أنا مزود خدمة":"I am a provider","لين 12 مزوداً لكل طلب":"Up to 12 providers per request","بياناتك مخفية لين تختار":"Privacy before choosing","مزودين معتمدين من الإدارة":"Admin-approved providers","دعم على واتساب":"WhatsApp support",
+"ابدأ طلبك الحين":"Start your request","أنا مزود خدمة":"I am a provider","لين 12 مزوداً لكل طلب":"Up to 12 providers per request","بياناتك مخفية لين تختار":"Privacy before choosing","الدعوة للمعتمدين والنشطين بس":"Invitations go to approved, active providers only","متابعة داخل التطبيق":"Follow-up inside the app","أعد كتابة رقم جوالك للتأكيد *":"Re-enter your mobile number to confirm *","أكد أن هذا رقمي، وأقدر أستقبل عليه متابعة الطلب":"I confirm this is my number and I can receive request follow-up on it","هذا تأكيد منك للرقم بس، ومو تحقق برمز: التحقق برمز غير مربوط في هالنموذج للحين، فدقق الرقم قبل الإرسال.":"This is your own confirmation only, not code verification: code verification is not connected in this form yet, so check the number before sending.","أسعار إرشادية منشورة":"Published guide prices","هذي أسعار إرشادية من الإدارة للتقريب بس، ومو عرض ملزم. السعر النهائي يجيك بعروض المزودين حسب المقاسات والحالة.":"Guide prices from admin for estimation only, not a binding offer. Your final price comes from provider quotes based on dimensions and condition.","خلّينا أول طلب بسيط. الكوبونات وعقود الصيانة تظهر بعد أول طلب، أو افتحها الحين إذا تحتاجها:":"We kept your first request simple. Coupons and maintenance contracts appear after your first request, or open them now if you need them:","عندك كوبون أو إحالة؟":"Have a coupon or referral?","عقود صيانة شهرية للمنشآت":"Monthly maintenance contracts for facilities","التشغيل والتصعيد وتحصيل العمولة":"Operations, escalation & commission collection","تقرير التحويل والتشغيل":"Conversion & operations report","الأسعار الإرشادية":"Guide prices",
 "وش طلبك؟ *":"Request description *","اسمك *":"Your name *","رقم جوالك *":"Mobile number *","اسم ورشتك / مصنعك *":"Workshop / factory name *","رقم جوالك للتواصل *":"Contact number *",
 "بياناتك ما تظهر للمزودين إلا بعد ما تختار عرضاً. لا تكتب اسمك أو رقم جوالك أو روابط تواصل داخل وصف الطلب أو المقاسات. وكل ما كان الوصف والمقاسات أوضح، صارت العروض أدق.":"Your details are hidden from providers until you choose a quote. Clearer descriptions and dimensions mean more accurate quotes.",
 "ما توصلك الطلبات إلا بعد اعتماد الإدارة لك. الطلب يوصلك بوصفه وحيّه بس، وسعرك ما يشوفه المنافسون، وفرصتك أوضح لأن كل طلب يروح لعدد محدود من المزودين.":"Providers are approved by admin before receiving requests. You see only the request description and district, competitors cannot see your price, and each request goes to a limited number of providers.",

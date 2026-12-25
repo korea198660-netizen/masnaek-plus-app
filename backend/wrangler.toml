@@ -7,6 +7,8 @@ workers_dev = true
 ALLOWED_ORIGIN = "https://korea198660-netizen.github.io"
 WHATSAPP_APP_URL = "https://korea198660-netizen.github.io/masnaek-plus-app/"
 MASNAEK_API_BASE = "https://masnaek-plus-api.korea198660.workers.dev"
+EMAIL_FROM = "sales@masnaekplus.com"
+EMAIL_REPLY_TO = "sales@masnaekplus.com"
 
 [triggers]
 crons = ["*/15 * * * *"]

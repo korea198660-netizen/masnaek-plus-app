@@ -160,3 +160,53 @@ npx wrangler deploy
   `waiting_config` بوضوح ولا يُدّعى إرسال فعلي.
 - ترتيب التفعيل: طبّق 0008 ثم 0009 على D1، انشر Worker، حدّث الواجهة، ثم
   يربط صاحب الحساب Meta/Resend ويضع الأسرار بنفسه في Cloudflare.
+
+## عمليات وتشغيل (migration 0010)
+
+- `0010_operations.sql` يضيف: تأكيد جوال العميل الذاتي، إيقاف مزود بسبب
+  تأخر عمولة مع سبب/تاريخ/فاتورة، تصعيد أول عرض، نوع دعوة المزود وجولات
+  البدلاء، جدول أسعار إرشادية `guide_prices` يبدأ فاضياً، وسجل أحداث تحصيل
+  `invoice_collection_events`. لا أسعار افتراضية، ولا اعتماد أو مراسلة
+  للمزودين المستوردين.
+- Worker فيه `ensureOperationsSchema` دفاعي يُستدعى في bootstrap وscheduled
+  ومسارات الإدارة والعملاء والطلبات والدعوات، فيضيف نفس الأعمدة/الجداول
+  دون تكرار إذا تأخر تطبيق 0010 يدوياً بعد نشر Builds. الـmigration تظل
+  المصدر الرسمي: الأفضل تطبيقها قبل النشر؛ وإذا اشتغل الـensure قبلها،
+  تحقق بـ `PRAGMA table_info` وسجّلها كمطبقة في `d1_migrations` بدل إعادة
+  تشغيل عبارات `ALTER` على أعمدة موجودة.
+- Cron الحالي كل 15 دقيقة يشغّل `processOperations`: تصعيد للإدارة مرة
+  واحدة عند تأخر أول عرض، دعوة بدلاء عند عدم الرد مع بقاء إجمالي مدعوي
+  الطلب ضمن `maxProviders` (12 حالياً) وللمعتمدين مفعّلي الحساب غير
+  الموقوفين فقط، وتذكير/تحذير/إيقاف عمولة حسب السياسة. إشعارات البدلاء
+  والتصعيد والتحصيل داخل التطبيق فقط من هذا المسار؛ لا واتساب/إيميل فعلي.
+- عقد الإعدادات: `PUT /api/admin/settings` مع
+  `{operationsSettings:{escalationEnabled,escalationAfterHours,reinviteEnabled,reinviteAfterHours,reinviteMaxRounds,commissionDueDays,commissionReminderAfterDays,suspendOverdueEnabled,suspendWarningDays,suspendAfterOverdueDays}}`
+  بصلاحية `settings`، و`null` يعني غير مضبوط. الافتراضي: تصعيد بعد 4
+  ساعات، إعادة دعوة بعد 6 ساعات بلا حد جولات مضبوط، استحقاق عمولة 14
+  يوماً، تذكير بعد يوم، إيقاف متأخر غير مفعّل، تحذير بعد 3 أيام، وإيقاف
+  بعد 7 أيام من التأخر إذا فُعّل. الإيقاف لا يحذف بيانات، وإعادة التفعيل
+  بقرار الإدارة من اعتماد المزود حتى بعد السداد.
+- `GET /api/bootstrap` يعرض `providerAvailability{approvedActiveProviders,byCategory}`
+  للمعتمدين مفعّلي الحساب غير الموقوفين فعلياً فقط، و`guidePrices[]`
+  المنشورة فقط، و`operationsSettings`. لوحة الإدارة
+  `GET /api/admin/overview` تعرض `operationsSettings` و`guidePrices[]`
+  كلها و`operationsReport` و`operationsAlerts` و`collectionEvents`.
+  `commissionDue` في التقرير = عمولة غير مدفوعة غير متأخرة،
+  و`commissionOverdue` = المتأخرة، ومجموعهما `commissionUnpaid`.
+- الأسعار الإرشادية: `POST /api/admin/guide-prices` و
+  `PATCH /api/admin/guide-prices/:id` و`DELETE` بنفس المسار، بصلاحية
+  `settings`، وحقول `{title,category,city,minPrice,maxPrice,unit,description,active,published}`.
+  النشر يرفض سعراً صفرياً. خطط الصيانة تقبل `active/published` وحفظ مسودة
+  بـ `monthlyPrice:null` دون سعر وهمي، والنشر يرفض بلا سعر حقيقي،
+  وbootstrap يعرض الخطط المنشورة ذات السعر فقط.
+- تأكيد الجوال: إنشاء العميل والطلب وعقد الصيانة يقبل `phoneConfirmed`
+  و`confirmPhone`. إعادة إدخال غير مطابقة تُرفض، ويُحفظ
+  `phone_confirmed_at` و`phone_confirmation_method='self_confirmed'`.
+  هذا تأكيد ذاتي صريح من العميل، مو OTP. إنشاء طلب بلا تأكيد يُرفض بـ
+  `errorCode=PHONE_CONFIRMATION_REQUIRED`، والعميل القائم يقدر يؤكد من
+  `POST /api/customers/phone-confirmation` أو مع أول طلب.
+- الفواتير الجديدة تأخذ `due_at` تلقائياً حسب `commissionDueDays` ما لم
+  تُرسل الإدارة تاريخاً صريحاً أو تكون القيمة `null`. الفواتير القديمة بلا
+  `due_at` لا تُرحّل تلقائياً ولا تدخل التصعيد/الإيقاف حتى تضبط الإدارة
+  تاريخها. `POST /api/admin/operations/process` بصلاحية `settings`
+  يشغّل نفس معالجة المجدول يدوياً ويرجع عدّاداتها.

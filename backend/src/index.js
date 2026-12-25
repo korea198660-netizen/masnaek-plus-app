@@ -42,7 +42,7 @@ function requireFields(body, fields) {
   for (const field of fields) if (!clean(body[field])) throw new HttpError(400, `هالحقل مطلوب: ${field}`);
 }
 class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code = "") { super(message); this.status = status; this.code = code; }
 }
 async function bodyJson(request) {
   const text = await request.text();
@@ -80,20 +80,28 @@ function bearer(request) {
   return value.startsWith("Bearer ") ? value.slice(7).trim() : "";
 }
 async function customerAuth(request, env) {
+  try { await ensureOperationsSchema(env); } catch { /* fallback selects below */ }
   const token = bearer(request);
   if (!token) throw new HttpError(401, "لازم تسجّل كعميل أولاً");
-  const row = await env.DB.prepare("SELECT id,name,phone,is_demo FROM customers WHERE token_hash=?").bind(await sha256(token)).first();
+  let row;
+  try {
+    row = await env.DB.prepare("SELECT id,name,phone,is_demo,phone_confirmed_at,phone_confirmation_method FROM customers WHERE token_hash=?").bind(await sha256(token)).first();
+  } catch {
+    row = await env.DB.prepare("SELECT id,name,phone,is_demo FROM customers WHERE token_hash=?").bind(await sha256(token)).first();
+    if (row) { row.phone_confirmed_at = null; row.phone_confirmation_method = null; }
+  }
   if (!row) throw new HttpError(401, "جلسة العميل مو صالحة");
   return row;
 }
 async function providerAuth(request, env) {
+  try { await ensureOperationsSchema(env); } catch { /* fallback selects below */ }
   const token = request.headers.get("x-provider-token") || "";
   if (!token || token.startsWith("masnaek-import-token-v1|")) {
     throw new HttpError(401, "جلسة المزود مو صالحة، سجّل أو تواصل مع الدعم لتفعيل حسابك المستورد");
   }
   let row;
   try {
-    row = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status,account_activated,whatsapp_opt_in,whatsapp_opted_at,whatsapp_opt_out_at,email,email_opt_in,email_opted_at,email_opt_out_at,created_at
+    row = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status,account_activated,whatsapp_opt_in,whatsapp_opted_at,whatsapp_opt_out_at,email,email_opt_in,email_opted_at,email_opt_out_at,created_at,suspended_at,suspension_reason,suspended_for_invoice_id
       FROM providers WHERE token_hash=?`).bind(await sha256(token)).first();
   } catch {
     row = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo FROM providers WHERE token_hash=?").bind(await sha256(token)).first();
@@ -115,7 +123,7 @@ const ADMIN_PERMISSION_LABELS = {
   requests: "الطلبات وإعادة الدعوة",
   invoices: "الفواتير والعمولات",
   support: "تذاكر الدعم",
-  settings: "إعداد عدد المزودين لكل طلب",
+  settings: "إعدادات التشغيل والأسعار الإرشادية",
   ads: "الإعلانات والمزود المميز ورعاية التخصص",
   maintenance: "الصيانة والعقود ورسوم الزيارة وقطع الغيار",
 };
@@ -320,17 +328,22 @@ async function maxProviders(env) {
   const value = Number(row?.value || 12);
   return value === 6 ? 6 : 12;
 }
-async function inviteProviders(env, requestRow) {
+async function inviteProviders(env, requestRow, invitationKind = "initial") {
+  // إجمالي المدعوين للطلب (أولي + بدلاء + يدوي) لا يتجاوز maxProviders أبداً.
+  // لا يُدعى إلا معتمد ومفعّل الحساب وغير موقوف؛ المستورد غير المعتمد/غير
+  // المفعّل مستبعد دائماً ولا يُعتمد أو يُراسل من هنا.
+  try { await ensureOperationsSchema(env); } catch { /* الاستعلامات الاحتياطية تحت */ }
   const limit = await maxProviders(env);
   const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM request_invitations WHERE request_id=?")
     .bind(requestRow.id).first();
   const remaining = Math.max(0, limit - Number(existing?.n || 0));
   if (!remaining) return [];
+  const kind = ["initial", "replacement", "manual"].includes(invitationKind) ? invitationKind : "initial";
   let providers;
   try {
     providers = await env.DB.prepare(
       `SELECT p.id FROM providers p WHERE p.approved=1 AND p.category=? AND p.is_demo=?
-        AND COALESCE(p.account_activated,1)=1
+        AND COALESCE(p.account_activated,1)=1 AND p.suspended_at IS NULL
         AND p.id NOT IN (SELECT provider_id FROM request_invitations WHERE request_id=?)
        ORDER BY (SELECT COUNT(*) FROM request_invitations i WHERE i.provider_id=p.id) ASC, p.created_at ASC LIMIT ?`
     ).bind(requestRow.category, requestRow.is_demo ? 1 : 0, requestRow.id, remaining).all();
@@ -341,11 +354,22 @@ async function inviteProviders(env, requestRow) {
        ORDER BY created_at ASC LIMIT ?`
     ).bind(requestRow.category, requestRow.is_demo ? 1 : 0, requestRow.id, remaining).all();
   }
-  const statements = (providers.results || []).map((p) =>
-    env.DB.prepare("INSERT OR IGNORE INTO request_invitations(request_id,provider_id) VALUES (?,?)").bind(requestRow.id, p.id)
-  );
-  if (statements.length) await env.DB.batch(statements);
-  return (providers.results || []).map((p) => p.id);
+  const candidates = providers.results || [];
+  if (!candidates.length) return [];
+  let results;
+  try {
+    // حارس الحد داخل الإدخال نفسه حتى لا يتجاوزه إدخال متزامن.
+    results = await env.DB.batch(candidates.map((p) =>
+      env.DB.prepare(`INSERT OR IGNORE INTO request_invitations(request_id,provider_id,invitation_kind)
+        SELECT ?,?,? WHERE (SELECT COUNT(*) FROM request_invitations WHERE request_id=?) < ?`)
+        .bind(requestRow.id, p.id, kind, requestRow.id, limit)));
+  } catch {
+    results = await env.DB.batch(candidates.map((p) =>
+      env.DB.prepare(`INSERT OR IGNORE INTO request_invitations(request_id,provider_id)
+        SELECT ?,? WHERE (SELECT COUNT(*) FROM request_invitations WHERE request_id=?) < ?`)
+        .bind(requestRow.id, p.id, requestRow.id, limit)));
+  }
+  return candidates.filter((_, index) => Number(results[index]?.meta?.changes || 0) > 0).map((p) => p.id);
 }
 async function logAdmin(env, action, entityType = "", entityId = "", details = "", actor = null) {
   try {
@@ -847,9 +871,15 @@ async function listNotifications(env, recipientType, recipientId) {
   } catch { return []; }
 }
 function publicInvoice(v) {
+  const unpaid = ["غير مدفوعة", "بانتظار التأكيد"].includes(v.status);
+  const dueTime = v.due_at ? Date.parse(v.due_at) : NaN;
+  const isOverdue = unpaid && !Number.isNaN(dueTime) && dueTime + 86400000 <= Date.now();
   return { id: v.id, invoiceNo: v.invoice_no, providerId: v.provider_id, providerName: v.provider_name || null,
     requestId: v.request_id, kind: v.kind, amount: v.amount, currency: v.currency || "", status: v.status,
     paymentMethod: v.payment_method, paymentUrl: v.payment_url || "", dueAt: v.due_at, paidAt: v.paid_at,
+    isOverdue, daysOverdue: isOverdue ? Math.floor((Date.now() - dueTime) / 86400000) : 0,
+    collectionStatus: v.status === "مدفوعة" ? "مدفوعة" : v.status === "ملغاة" ? "ملغاة" : isOverdue ? "متأخرة" : "مستحقة",
+    overdueNotifiedAt: v.overdue_notified_at || null, graceExpiredNotifiedAt: v.grace_expired_notified_at || null,
     notes: v.notes || "", sourceType: v.source_type || "", sourceId: v.source_id || "", sourcePeriod: v.source_period || "", grossAmount: v.gross_amount, commissionRate: v.commission_rate, createdAt: v.created_at };
 }
 async function providerInvoices(env, providerId) {
@@ -909,6 +939,578 @@ async function maintenanceSettings(env) {
     paymentNote: "الدفع الحين للمزود مباشرة، وعمولة المنصة بفاتورة على المزود. دفع المنصة جاهز مستقبلاً بعد بوابة رسمية.",
   };
 }
+// ===== عمليات: تصعيد وبدلاء وأسعار إرشادية وتحصيل عمولة وتأكيد جوال =====
+// migration 0010 هي المصدر الرسمي، وensureOperationsSchema دفاعي فقط حتى
+// يعمل Worker بعد النشر لو تأخر تطبيقها يدوياً. لا يكرر أعمدة موجودة.
+// عقد الواجهة: operationsSettings، وnull = غير مضبوط (يُحفظ فارغاً).
+const OPERATION_SETTING_DEFAULTS = {
+  ops_escalation_enabled: "1",
+  ops_escalation_after_hours: "4",
+  ops_reinvite_enabled: "1",
+  ops_reinvite_after_hours: "6",
+  ops_reinvite_max_rounds: "",
+  ops_commission_due_days: "14",
+  ops_commission_reminder_after_days: "1",
+  ops_suspend_overdue_enabled: "0",
+  ops_suspend_warning_days: "3",
+  ops_suspend_after_overdue_days: "7",
+};
+let operationsSchemaCache = { db: null, promise: null };
+async function ensureOperationsSchema(env) {
+  if (!env?.DB) return;
+  if (operationsSchemaCache.db === env.DB && operationsSchemaCache.promise) {
+    return operationsSchemaCache.promise;
+  }
+  const promise = (async () => {
+    const tableColumns = async (table) => {
+      try {
+        const cols = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
+        return new Set((cols.results || []).map((row) => row.name));
+      } catch { return new Set(); }
+    };
+    const additions = {
+      customers: [
+        ["phone_confirmed_at", "ALTER TABLE customers ADD COLUMN phone_confirmed_at TEXT"],
+        ["phone_confirmation_method", "ALTER TABLE customers ADD COLUMN phone_confirmation_method TEXT CHECK (phone_confirmation_method IS NULL OR phone_confirmation_method='self_confirmed')"],
+      ],
+      providers: [
+        ["suspended_at", "ALTER TABLE providers ADD COLUMN suspended_at TEXT"],
+        ["suspension_reason", "ALTER TABLE providers ADD COLUMN suspension_reason TEXT NOT NULL DEFAULT ''"],
+        ["suspended_for_invoice_id", "ALTER TABLE providers ADD COLUMN suspended_for_invoice_id TEXT"],
+      ],
+      requests: [
+        ["first_quote_escalated_at", "ALTER TABLE requests ADD COLUMN first_quote_escalated_at TEXT"],
+        ["last_replacement_invited_at", "ALTER TABLE requests ADD COLUMN last_replacement_invited_at TEXT"],
+        ["replacement_rounds", "ALTER TABLE requests ADD COLUMN replacement_rounds INTEGER NOT NULL DEFAULT 0"],
+      ],
+      request_invitations: [
+        ["invitation_kind", "ALTER TABLE request_invitations ADD COLUMN invitation_kind TEXT NOT NULL DEFAULT 'initial' CHECK (invitation_kind IN ('initial','replacement','manual'))"],
+        ["responded_at", "ALTER TABLE request_invitations ADD COLUMN responded_at TEXT"],
+      ],
+      invoices: [
+        ["overdue_notified_at", "ALTER TABLE invoices ADD COLUMN overdue_notified_at TEXT"],
+        ["grace_expired_notified_at", "ALTER TABLE invoices ADD COLUMN grace_expired_notified_at TEXT"],
+      ],
+    };
+    for (const [table, columns] of Object.entries(additions)) {
+      const existing = await tableColumns(table);
+      if (!existing.size) continue; // جدول أساسي غائب: لا نخترع مخططاً بديلاً
+      for (const [name, sql] of columns) {
+        if (!existing.has(name)) {
+          try { await env.DB.prepare(sql).run(); } catch { /* أُضيف تواً من migration/طلب متزامن */ }
+        }
+      }
+    }
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS guide_prices (
+      id TEXT PRIMARY KEY,
+      category TEXT NOT NULL CHECK (category IN ('حديد','ألومنيوم','خشب','زجاج','ستانلس ستيل')),
+      request_type TEXT NOT NULL DEFAULT '' CHECK (request_type IN ('','تصنيع','صيانة','توريد')),
+      title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT '',
+      min_price REAL NOT NULL CHECK (min_price >= 0),
+      max_price REAL CHECK (max_price IS NULL OR max_price >= min_price),
+      currency TEXT NOT NULL DEFAULT 'SAR', city TEXT NOT NULL DEFAULT 'الرياض',
+      active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0,1)),
+      sort_order INTEGER NOT NULL DEFAULT 0, created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')))`) .run();
+    const invoiceCols = await tableColumns("invoices");
+    if (invoiceCols.size) {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS invoice_collection_events (
+        id TEXT PRIMARY KEY,
+        invoice_id TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+        provider_id TEXT REFERENCES providers(id) ON DELETE SET NULL,
+        event_type TEXT NOT NULL, details TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')))`) .run();
+      await env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_invoice_collection_stage_unique
+        ON invoice_collection_events(invoice_id,event_type)
+        WHERE event_type IN ('due_scheduled','overdue','suspend_warning','grace_expired','provider_suspended')`).run();
+      await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_invoice_collection_created ON invoice_collection_events(created_at DESC)").run();
+    }
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_guide_prices_public ON guide_prices(active,category,request_type,sort_order,created_at DESC)").run();
+    const settingsCols = await tableColumns("settings");
+    if (settingsCols.size) {
+      for (const [key, value] of Object.entries(OPERATION_SETTING_DEFAULTS)) {
+        await env.DB.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)").bind(key, value).run();
+      }
+    }
+  })().catch((error) => {
+    if (operationsSchemaCache.db === env.DB) operationsSchemaCache = { db: null, promise: null };
+    throw error;
+  });
+  operationsSchemaCache = { db: env.DB, promise };
+  return promise;
+}
+function nullableSettingBool(value, fallback) {
+  if (value === "") return null;
+  if (value === "1") return true;
+  if (value === "0") return false;
+  return fallback;
+}
+function nullableSettingNumber(value, fallback) {
+  if (value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+async function operationSettings(env) {
+  const read = (key) => settingValue(env, key, OPERATION_SETTING_DEFAULTS[key]);
+  const [escEnabled, escHours, reinviteEnabled, reinviteHours, maxRounds,
+    dueDays, reminderDays, suspendEnabled, warningDays, suspendAfterDays] = await Promise.all([
+    read("ops_escalation_enabled"), read("ops_escalation_after_hours"),
+    read("ops_reinvite_enabled"), read("ops_reinvite_after_hours"),
+    read("ops_reinvite_max_rounds"), read("ops_commission_due_days"),
+    read("ops_commission_reminder_after_days"), read("ops_suspend_overdue_enabled"),
+    read("ops_suspend_warning_days"), read("ops_suspend_after_overdue_days"),
+  ]);
+  const settings = {
+    escalationEnabled: nullableSettingBool(escEnabled, true),
+    escalationAfterHours: nullableSettingNumber(escHours, 4),
+    reinviteEnabled: nullableSettingBool(reinviteEnabled, true),
+    reinviteAfterHours: nullableSettingNumber(reinviteHours, 6),
+    reinviteMaxRounds: nullableSettingNumber(maxRounds, null),
+    commissionDueDays: nullableSettingNumber(dueDays, 14),
+    commissionReminderAfterDays: nullableSettingNumber(reminderDays, 1),
+    suspendOverdueEnabled: nullableSettingBool(suspendEnabled, false),
+    suspendWarningDays: nullableSettingNumber(warningDays, 3),
+    suspendAfterOverdueDays: nullableSettingNumber(suspendAfterDays, 7),
+  };
+  // Aliases داخلية/توافقية؛ عقد الواجهة هو الحقول فوق.
+  settings.firstQuoteEscalationMinutes = settings.escalationAfterHours === null
+    ? null : Math.round(settings.escalationAfterHours * 60);
+  settings.providerNoResponseMinutes = settings.reinviteAfterHours === null
+    ? null : Math.round(settings.reinviteAfterHours * 60);
+  settings.replacementInvitationsEnabled = settings.reinviteEnabled === true;
+  settings.commissionGraceDays = settings.suspendAfterOverdueDays;
+  settings.autoSuspendOverdueProviders = settings.suspendOverdueEnabled === true;
+  return settings;
+}
+function validateOperationSettings(input, current) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new HttpError(400, "إعدادات التشغيل لازم تكون كائناً واضحاً");
+  }
+  const next = { ...current };
+  // قبول الأسماء الداخلية القديمة كمدخل توافقي فقط.
+  const aliases = {
+    firstQuoteEscalationMinutes: ["escalationAfterHours", (v) => v === null ? null : Number(v) / 60],
+    providerNoResponseMinutes: ["reinviteAfterHours", (v) => v === null ? null : Number(v) / 60],
+    replacementInvitationsEnabled: ["reinviteEnabled", (v) => v],
+    commissionGraceDays: ["suspendAfterOverdueDays", (v) => v],
+    autoSuspendOverdueProviders: ["suspendOverdueEnabled", (v) => v],
+  };
+  const merged = { ...input };
+  for (const [oldField, [newField, convert]] of Object.entries(aliases)) {
+    if (merged[newField] === undefined && merged[oldField] !== undefined) {
+      merged[newField] = convert(merged[oldField]);
+    }
+  }
+  const boolFields = ["escalationEnabled", "reinviteEnabled", "suspendOverdueEnabled"];
+  for (const field of boolFields) {
+    if (merged[field] === undefined) continue;
+    if (merged[field] !== null && typeof merged[field] !== "boolean") {
+      throw new HttpError(400, `حقل ${field} لازم يكون true أو false أو null`);
+    }
+    next[field] = merged[field];
+  }
+  const numberFields = [
+    ["escalationAfterHours", 0.25, 168, false, "مهلة التصعيد لازم تكون من ربع ساعة إلى 168 ساعة أو null"],
+    ["reinviteAfterHours", 0.25, 168, false, "مهلة إعادة الدعوة لازم تكون من ربع ساعة إلى 168 ساعة أو null"],
+    ["reinviteMaxRounds", 1, 20, true, "أقصى جولات إعادة الدعوة لازم تكون من 1 إلى 20 أو null"],
+    ["commissionDueDays", 0, 90, true, "أيام استحقاق العمولة لازم تكون من 0 إلى 90 أو null"],
+    ["commissionReminderAfterDays", 0, 90, true, "أيام تذكير العمولة لازم تكون من 0 إلى 90 أو null"],
+    ["suspendWarningDays", 0, 90, true, "أيام تحذير الإيقاف لازم تكون من 0 إلى 90 أو null"],
+    ["suspendAfterOverdueDays", 0, 90, true, "أيام الإيقاف بعد التأخر لازم تكون من 0 إلى 90 أو null"],
+  ];
+  for (const [field, min, max, integer, message] of numberFields) {
+    if (merged[field] === undefined) continue;
+    if (merged[field] === null) { next[field] = null; continue; }
+    const value = Number(merged[field]);
+    if (!Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
+      throw new HttpError(400, message);
+    }
+    next[field] = value;
+  }
+  return next;
+}
+async function saveOperationSettings(env, settings) {
+  const encodeBool = (v) => v === null ? "" : v ? "1" : "0";
+  const encodeNumber = (v) => v === null ? "" : String(v);
+  const values = {
+    ops_escalation_enabled: encodeBool(settings.escalationEnabled),
+    ops_escalation_after_hours: encodeNumber(settings.escalationAfterHours),
+    ops_reinvite_enabled: encodeBool(settings.reinviteEnabled),
+    ops_reinvite_after_hours: encodeNumber(settings.reinviteAfterHours),
+    ops_reinvite_max_rounds: encodeNumber(settings.reinviteMaxRounds),
+    ops_commission_due_days: encodeNumber(settings.commissionDueDays),
+    ops_commission_reminder_after_days: encodeNumber(settings.commissionReminderAfterDays),
+    ops_suspend_overdue_enabled: encodeBool(settings.suspendOverdueEnabled),
+    ops_suspend_warning_days: encodeNumber(settings.suspendWarningDays),
+    ops_suspend_after_overdue_days: encodeNumber(settings.suspendAfterOverdueDays),
+  };
+  for (const [key, value] of Object.entries(values)) {
+    await env.DB.prepare(`INSERT INTO settings(key,value,updated_at) VALUES (?,?,datetime('now'))
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')`).bind(key, value).run();
+  }
+  return operationSettings(env);
+}
+function commissionDueDate(settings, from = new Date()) {
+  if (settings.commissionDueDays === null) return null;
+  const due = new Date(from.getTime() + settings.commissionDueDays * 86400000);
+  return due.toISOString().slice(0, 10);
+}
+async function recordCollectionEvent(env, invoiceId, providerId, eventType, details = "") {
+  try {
+    await ensureOperationsSchema(env);
+    const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoice_collection_events
+      (id,invoice_id,provider_id,event_type,details) VALUES (?,?,?,?,?)`)
+      .bind(crypto.randomUUID(), invoiceId, providerId || null, eventType, clean(details, 500)).run();
+    return Number(inserted.meta?.changes || 0) > 0;
+  } catch { return false; }
+}
+function publicGuidePrice(v) {
+  return { id: v.id, category: v.category, requestType: v.request_type || "", title: v.title,
+    description: v.description || "", unit: v.unit || "", minPrice: v.min_price,
+    maxPrice: v.max_price, currency: v.currency || "SAR", city: v.city || "الرياض",
+    active: !!v.active, published: !!v.active, sortOrder: v.sort_order || 0,
+    createdAt: v.created_at, updatedAt: v.updated_at };
+}
+async function publishedGuidePrices(env) {
+  try {
+    await ensureOperationsSchema(env);
+    const rows = await env.DB.prepare(`SELECT * FROM guide_prices WHERE active=1 AND min_price>0
+      ORDER BY category ASC,sort_order ASC,created_at DESC LIMIT 100`).all();
+    return (rows.results || []).map(publicGuidePrice);
+  } catch { return []; }
+}
+function validateGuidePrice(body, existing = {}) {
+  const category = clean(body.category ?? existing.category, 40);
+  if (!CATEGORIES.has(category)) throw new HttpError(400, "تخصص السعر الإرشادي مو صالح");
+  const requestType = body.requestType === undefined
+    ? (existing.request_type || "") : clean(body.requestType, 40);
+  if (requestType && !TYPES.has(requestType)) throw new HttpError(400, "نوع طلب السعر الإرشادي مو صالح");
+  const title = maskContactLeaks(body.title ?? existing.title, 160);
+  if (!title) throw new HttpError(400, "اكتب عنوان السعر الإرشادي");
+  const minPrice = moneyAmount(body.minPrice ?? existing.min_price ?? 0, "الحد الأدنى للسعر الإرشادي");
+  const rawMax = body.maxPrice === undefined ? existing.max_price : body.maxPrice;
+  const maxPrice = rawMax === null || rawMax === "" || rawMax === undefined
+    ? null : moneyAmount(rawMax, "الحد الأعلى للسعر الإرشادي");
+  if (maxPrice !== null && maxPrice < minPrice) {
+    throw new HttpError(400, "الحد الأعلى للسعر الإرشادي لازم يكون أكبر من الأدنى أو يساويه");
+  }
+  const active = body.active === undefined
+    ? (body.published === undefined ? (existing.active ?? 0) : (body.published ? 1 : 0))
+    : (body.active ? 1 : 0);
+  if (active && minPrice <= 0) {
+    throw new HttpError(400, "ما يننشر سعر إرشادي بدون سعر حقيقي تدخله الإدارة");
+  }
+  const sortOrder = Number(body.sortOrder ?? existing.sort_order ?? 0);
+  if (!Number.isInteger(sortOrder) || sortOrder < -1000 || sortOrder > 1000) {
+    throw new HttpError(400, "ترتيب السعر الإرشادي مو صالح");
+  }
+  return { category, requestType, title, description: maskContactLeaks(body.description ?? existing.description, 500),
+    unit: clean(body.unit ?? existing.unit, 60), minPrice, maxPrice, currency: "SAR",
+    city: clean(body.city ?? existing.city, 80) || "الرياض", active, sortOrder };
+}
+async function providerAvailability(env) {
+  const byCategory = {};
+  for (const category of CATEGORIES) byCategory[category] = 0;
+  try {
+    await ensureOperationsSchema(env);
+    const rows = await env.DB.prepare(`SELECT category,COUNT(*) AS n FROM providers
+      WHERE approved=1 AND is_demo=0 AND COALESCE(account_activated,1)=1 AND suspended_at IS NULL
+      GROUP BY category`).all();
+    for (const row of rows.results || []) if (row.category in byCategory) byCategory[row.category] = Number(row.n || 0);
+  } catch {
+    try {
+      const rows = await env.DB.prepare(`SELECT category,COUNT(*) AS n FROM providers
+        WHERE approved=1 AND is_demo=0 GROUP BY category`).all();
+      for (const row of rows.results || []) if (row.category in byCategory) byCategory[row.category] = Number(row.n || 0);
+    } catch { /* أصفار صادقة بدل ادعاء توفر */ }
+  }
+  const approvedActiveProviders = Object.values(byCategory).reduce((sum, n) => sum + n, 0);
+  return { approvedActiveProviders, byCategory,
+    hasApprovedActiveProviders: approvedActiveProviders > 0,
+    note: "العدد للمزودين المعتمدين ومفعّلي الحساب وغير الموقوفين فعلياً بس؛ المستوردون بانتظار الاعتماد ما ينحسبون." };
+}
+function phoneConfirmationFromBody(body, phone) {
+  // تأكيد ذاتي صريح: checkbox موثق أو إعادة إدخال مطابقة. مو OTP أبداً.
+  const reenteredRaw = body?.confirmPhone ?? body?.phoneConfirmation ?? body?.phoneConfirm;
+  if (reenteredRaw !== undefined && clean(reenteredRaw, 40)) {
+    const reentered = normalizeSaudiPhone(reenteredRaw);
+    if (!reentered || reentered !== phone) {
+      throw new HttpError(400, "رقم الجوال المعاد إدخاله ما يطابق رقمك، راجعه وحاول مرة ثانية",
+        "PHONE_CONFIRMATION_MISMATCH");
+    }
+    return true;
+  }
+  return body?.phoneConfirmed === true;
+}
+async function requireCustomerPhoneConfirmed(env, customer, body) {
+  // إعادة إدخال مرسلة تُتحقق دائماً حتى لو الرقم مؤكد من قبل.
+  const reentered = body?.confirmPhone ?? body?.phoneConfirmation ?? body?.phoneConfirm;
+  if (reentered !== undefined && clean(reentered, 40)) phoneConfirmationFromBody(body, customer.phone);
+  if (customer.phone_confirmed_at) return customer;
+  if (!phoneConfirmationFromBody(body, customer.phone)) {
+    throw new HttpError(400,
+      "أكّد رقم جوالك صراحة قبل إنشاء الطلب: فعّل خانة التأكيد أو أعد إدخال الرقم نفسه. هذا تأكيد ذاتي منك، مو رمز تحقق",
+      "PHONE_CONFIRMATION_REQUIRED");
+  }
+  await ensureOperationsSchema(env);
+  await env.DB.prepare(`UPDATE customers SET phone_confirmed_at=datetime('now'),
+    phone_confirmation_method='self_confirmed',updated_at=datetime('now') WHERE id=?`).bind(customer.id).run();
+  customer.phone_confirmed_at = new Date().toISOString();
+  customer.phone_confirmation_method = "self_confirmed";
+  await logEvent(env, "customer_phone_self_confirmed", "customer", customer.id, "self_confirmed");
+  return customer;
+}
+function minutesSince(sqliteDateTime) {
+  const parsed = Date.parse(String(sqliteDateTime || "").replace(" ", "T") + (String(sqliteDateTime || "").includes("T") ? "" : "Z"));
+  return Number.isNaN(parsed) ? Infinity : (Date.now() - parsed) / 60000;
+}
+async function processFirstQuoteEscalations(env, settings) {
+  let escalated = 0;
+  if (settings.escalationEnabled !== true || settings.firstQuoteEscalationMinutes === null) return 0;
+  const rows = await env.DB.prepare(`SELECT r.id,r.code,r.category,r.request_type,r.maintenance_urgency,
+      r.emergency_sla_minutes,r.created_at,
+      (SELECT COUNT(*) FROM request_invitations i WHERE i.request_id=r.id) AS invited_count
+    FROM requests r
+    WHERE r.is_demo=0 AND r.status='بانتظار العروض' AND r.chosen_quote_id IS NULL
+      AND r.first_quote_at IS NULL AND r.first_quote_escalated_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.request_id=r.id)
+      AND r.created_at <= datetime('now','-15 minutes')
+    ORDER BY r.created_at ASC LIMIT 200`).all();
+  for (const row of rows.results || []) {
+    const emergencySla = Number(row.emergency_sla_minutes || 0);
+    const threshold = row.maintenance_urgency === "طارئ" && emergencySla > 0
+      ? Math.min(settings.firstQuoteEscalationMinutes, emergencySla)
+      : settings.firstQuoteEscalationMinutes;
+    if (minutesSince(row.created_at) < threshold) continue;
+    const claimed = await env.DB.prepare(`UPDATE requests SET first_quote_escalated_at=datetime('now'),
+      updated_at=datetime('now') WHERE id=? AND first_quote_escalated_at IS NULL AND first_quote_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.request_id=requests.id)`).bind(row.id).run();
+    if (!claimed.meta?.changes) continue;
+    escalated++;
+    await notify(env, "admin", "", "first_quote_escalation",
+      "تصعيد: طلب بلا أول عرض",
+      `${row.code} — ${row.request_type} ${row.category} — مدعوون: ${row.invited_count} — تجاوز مهلة ${threshold} دقيقة بدون أول عرض`,
+      row.id);
+    await logEvent(env, "first_quote_escalated", "request", row.id,
+      `${row.code};threshold_minutes=${threshold};invited=${row.invited_count}`);
+  }
+  return escalated;
+}
+async function processReplacementInvitations(env, settings) {
+  const summary = { replacementRequests: 0, replacementInvited: 0 };
+  if (settings.reinviteEnabled !== true || settings.providerNoResponseMinutes === null) return summary;
+  const limit = await maxProviders(env);
+  const rows = await env.DB.prepare(`SELECT r.id,r.code,r.category,r.is_demo,r.created_at,
+      (SELECT COUNT(*) FROM request_invitations i WHERE i.request_id=r.id) AS invited_count,
+      (SELECT MAX(i.invited_at) FROM request_invitations i WHERE i.request_id=r.id) AS last_invited_at,
+      (SELECT COUNT(*) FROM quotes q WHERE q.request_id=r.id) AS quote_count,
+      COALESCE(r.replacement_rounds,0) AS replacement_rounds
+    FROM requests r
+    WHERE r.is_demo=0 AND r.status='بانتظار العروض' AND r.chosen_quote_id IS NULL
+    ORDER BY r.created_at ASC LIMIT 100`).all();
+  for (const row of rows.results || []) {
+    if (Number(row.quote_count || 0) >= 3) continue;
+    if (settings.reinviteMaxRounds !== null
+      && Number(row.replacement_rounds || 0) >= settings.reinviteMaxRounds) continue;
+    if (Number(row.invited_count || 0) >= limit) continue;
+    const stale = Number(row.invited_count || 0) === 0
+      || minutesSince(row.last_invited_at || row.created_at) >= settings.providerNoResponseMinutes;
+    if (!stale) continue;
+    const invitedIds = await inviteProviders(env, row, "replacement");
+    if (!invitedIds.length) continue;
+    summary.replacementRequests++;
+    summary.replacementInvited += invitedIds.length;
+    try {
+      await env.DB.prepare(`UPDATE requests SET last_replacement_invited_at=datetime('now'),
+        replacement_rounds=COALESCE(replacement_rounds,0)+1,updated_at=datetime('now') WHERE id=?`)
+        .bind(row.id).run();
+    } catch { /* قبل 0010 */ }
+    // إشعار داخل التطبيق فقط هنا؛ لا واتساب/إيميل فعلي من المجدول.
+    for (const providerId of invitedIds) {
+      await notify(env, "provider", providerId, "new_request",
+        "وصلك طلب جديد للتسعير الأعمى", `${row.code} — ${row.category}`, row.id);
+    }
+    await logEvent(env, "replacement_providers_invited", "request", row.id,
+      `${row.code};invited=${invitedIds.length};total=${Number(row.invited_count || 0) + invitedIds.length};limit=${limit}`);
+  }
+  return summary;
+}
+async function processCommissionCollection(env, settings) {
+  const summary = { commissionOverdue: 0, commissionGraceExpired: 0, providersSuspended: 0 };
+  const rows = await env.DB.prepare(`SELECT v.id,v.invoice_no,v.provider_id,v.amount,v.currency,v.due_at,
+      p.name AS provider_name,p.approved,p.suspended_at
+    FROM invoices v JOIN providers p ON p.id=v.provider_id
+    WHERE v.kind='commission' AND v.status IN ('غير مدفوعة','بانتظار التأكيد')
+      AND v.due_at IS NOT NULL AND date(v.due_at) <= date('now') AND p.is_demo=0
+    ORDER BY v.due_at ASC LIMIT 100`).all();
+  for (const invoice of rows.results || []) {
+    const dueTime = Date.parse(invoice.due_at);
+    const reminderDue = settings.commissionReminderAfterDays !== null
+      && Date.now() >= dueTime + settings.commissionReminderAfterDays * 86400000;
+    const overdueRecorded = reminderDue && await recordCollectionEvent(env, invoice.id, invoice.provider_id,
+      "overdue", `${invoice.invoice_no};due_at=${invoice.due_at};amount=${invoice.amount}`);
+    if (overdueRecorded) {
+      summary.commissionOverdue++;
+      try { await env.DB.prepare("UPDATE invoices SET overdue_notified_at=datetime('now') WHERE id=?").bind(invoice.id).run(); } catch {}
+      await notify(env, "provider", invoice.provider_id, "commission_overdue",
+        "فاتورة عمولة متأخرة", `${invoice.invoice_no} — الاستحقاق ${invoice.due_at} — المبلغ ${invoice.amount} ${invoice.currency || "SAR"}`);
+      await notify(env, "admin", "", "commission_overdue",
+        "عمولة متأخرة", `${invoice.invoice_no} — ${invoice.provider_name || ""} — الاستحقاق ${invoice.due_at}`);
+      await logEvent(env, "commission_overdue", "invoice", invoice.id, invoice.invoice_no);
+    }
+    // تحذير قبل الإيقاف، مرة واحدة، إذا فُعّلت سياسة الإيقاف وضُبطت أيامه.
+    if (settings.suspendOverdueEnabled === true && settings.suspendWarningDays !== null
+      && Date.now() >= dueTime + settings.suspendWarningDays * 86400000) {
+      const warningRecorded = await recordCollectionEvent(env, invoice.id, invoice.provider_id,
+        "suspend_warning", `${invoice.invoice_no};due_at=${invoice.due_at};warning_days=${settings.suspendWarningDays};suspend_after_overdue_days=${settings.suspendAfterOverdueDays}`);
+      if (warningRecorded) {
+        await notify(env, "provider", invoice.provider_id, "commission_suspend_warning",
+          "تحذير: حسابك مهدد بالإيقاف لتأخر عمولة",
+          `${invoice.invoice_no} — الاستحقاق ${invoice.due_at} — سدّد قبل انتهاء مهلة الإيقاف حتى ما يتوقف حسابك`);
+        await notify(env, "admin", "", "commission_suspend_warning",
+          "تحذير إيقاف مزود لتأخر عمولة", `${invoice.provider_name || ""} — ${invoice.invoice_no}`);
+        await logEvent(env, "commission_suspend_warning", "invoice", invoice.id, invoice.invoice_no);
+      }
+    }
+    if (settings.suspendAfterOverdueDays === null) continue;
+    // السماح يشمل يوم الاستحقاق + أيام ما بعد التأخر كاملة؛ ينتهي بعدها فقط.
+    if (dueTime + (settings.suspendAfterOverdueDays + 1) * 86400000 > Date.now()) continue;
+    const graceRecorded = await recordCollectionEvent(env, invoice.id, invoice.provider_id,
+      "grace_expired", `${invoice.invoice_no};due_at=${invoice.due_at};suspend_after_overdue_days=${settings.suspendAfterOverdueDays};auto_suspend=${settings.suspendOverdueEnabled === true ? 1 : 0}`);
+    if (graceRecorded) {
+      summary.commissionGraceExpired++;
+      try { await env.DB.prepare("UPDATE invoices SET grace_expired_notified_at=datetime('now') WHERE id=?").bind(invoice.id).run(); } catch {}
+      await notify(env, "admin", "", "commission_grace_expired",
+        "انتهى سماح عمولة متأخرة",
+        `${invoice.invoice_no} — ${invoice.provider_name || ""} — ${settings.suspendOverdueEnabled === true ? "سياسة الإيقاف التلقائي مفعّلة" : "الإيقاف التلقائي غير مفعّل، ما توقف المزود"}`);
+      await logEvent(env, "commission_grace_expired", "invoice", invoice.id, invoice.invoice_no);
+    }
+    if (settings.suspendOverdueEnabled !== true) continue;
+    if (!invoice.approved || invoice.suspended_at) continue;
+    const reason = `إيقاف تلقائي لتأخر سداد فاتورة العمولة ${invoice.invoice_no} بعد الاستحقاق ${invoice.due_at} وانتهاء مهلة ${settings.suspendAfterOverdueDays} يوم بعد التأخر`;
+    const suspended = await env.DB.prepare(`UPDATE providers SET approved=0,suspended_at=datetime('now'),
+      suspension_reason=?,suspended_for_invoice_id=?,updated_at=datetime('now')
+      WHERE id=? AND approved=1 AND suspended_at IS NULL`).bind(reason, invoice.id, invoice.provider_id).run();
+    if (!suspended.meta?.changes) continue;
+    summary.providersSuspended++;
+    await recordCollectionEvent(env, invoice.id, invoice.provider_id, "provider_suspended", reason);
+    await notify(env, "provider", invoice.provider_id, "provider_suspended_overdue",
+      "توقف حسابك بسبب تأخر عمولة", `${reason}. بياناتك محفوظة، تواصل مع الإدارة بعد السداد لإعادة التفعيل`);
+    await notify(env, "admin", "", "provider_suspended_overdue",
+      "توقف مزود بسبب تأخر عمولة", `${invoice.provider_name || ""} — ${invoice.invoice_no}`);
+    await logEvent(env, "provider_suspended_overdue", "provider", invoice.provider_id, invoice.invoice_no);
+  }
+  return summary;
+}
+async function processOperations(env) {
+  await ensureOperationsSchema(env);
+  const settings = await operationSettings(env);
+  const escalated = await processFirstQuoteEscalations(env, settings);
+  const replacements = await processReplacementInvitations(env, settings);
+  const collection = await processCommissionCollection(env, settings);
+  return { escalated, ...replacements, ...collection, settings };
+}
+async function operationsReport(env, { canRequests, canInvoices, canProviders }) {
+  const report = {
+    requestsTotal: 0, requestsWithQuotes: 0, requestsWithoutQuote: 0,
+    requestsWithThreePlusQuotes: 0, chosenRequests: 0, completedRequests: 0,
+    conversionRate: 0, firstQuoteRate: 0, threePlusQuotesRate: 0, completedRate: 0,
+    quotesTotal: 0, avgMinutesFirstQuote: 0, avgFirstQuoteMinutes: 0,
+    overdueFirstResponse: 0, escalatedRequests: 0,
+    reinvitedRequests: 0, replacementInvitations: 0,
+    overdueInvoices: 0, overdueInvoiceCount: 0,
+    commissionDue: 0, commissionPaid: 0, commissionOverdue: 0, commissionUnpaid: 0,
+    suspendedOverdueProviders: 0,
+  };
+  let alerts = [], collectionEvents = [];
+  try {
+    await ensureOperationsSchema(env);
+    const row = await env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM requests WHERE is_demo=0) AS requests_total,
+      (SELECT COUNT(*) FROM requests r WHERE r.is_demo=0
+        AND EXISTS (SELECT 1 FROM quotes q WHERE q.request_id=r.id)) AS requests_with_quotes,
+      (SELECT COUNT(*) FROM requests r WHERE r.is_demo=0
+        AND (SELECT COUNT(*) FROM quotes q WHERE q.request_id=r.id) >= 3) AS requests_three_plus,
+      (SELECT COUNT(*) FROM requests WHERE is_demo=0 AND chosen_quote_id IS NOT NULL) AS chosen_requests,
+      (SELECT COUNT(*) FROM requests WHERE is_demo=0 AND status='مكتمل') AS completed_requests,
+      (SELECT COUNT(*) FROM quotes WHERE is_demo=0) AS quotes_total,
+      (SELECT COALESCE(AVG((julianday(first_at)-julianday(created_at))*1440),0) FROM (
+        SELECT r.created_at, COALESCE(r.first_quote_at,
+          (SELECT MIN(q.created_at) FROM quotes q WHERE q.request_id=r.id)) AS first_at
+        FROM requests r WHERE r.is_demo=0) WHERE first_at IS NOT NULL) AS avg_minutes_first_quote,
+      (SELECT COUNT(*) FROM requests r WHERE r.is_demo=0 AND r.status='بانتظار العروض'
+        AND r.chosen_quote_id IS NULL AND r.first_quote_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.request_id=r.id)
+        AND ((r.response_due_at IS NOT NULL AND r.response_due_at < datetime('now'))
+          OR r.first_quote_escalated_at IS NOT NULL)) AS overdue_first_response,
+      (SELECT COUNT(*) FROM requests WHERE is_demo=0 AND first_quote_escalated_at IS NOT NULL) AS escalated_requests,
+      (SELECT COUNT(DISTINCT i.request_id) FROM request_invitations i
+        JOIN requests r ON r.id=i.request_id WHERE r.is_demo=0 AND i.invitation_kind='replacement') AS reinvited_requests,
+      (SELECT COUNT(*) FROM request_invitations i JOIN requests r ON r.id=i.request_id
+        WHERE r.is_demo=0 AND i.invitation_kind='replacement') AS replacement_invitations,
+      (SELECT COUNT(*) FROM invoices v JOIN providers p ON p.id=v.provider_id
+        WHERE v.kind='commission' AND p.is_demo=0 AND v.status IN ('غير مدفوعة','بانتظار التأكيد')
+          AND v.due_at IS NOT NULL AND date(v.due_at) < date('now')) AS overdue_invoice_count,
+      (SELECT COALESCE(SUM(v.amount),0) FROM invoices v JOIN providers p ON p.id=v.provider_id
+        WHERE v.kind='commission' AND p.is_demo=0 AND v.status IN ('غير مدفوعة','بانتظار التأكيد')
+          AND (v.due_at IS NULL OR date(v.due_at) >= date('now'))) AS commission_due,
+      (SELECT COALESCE(SUM(v.amount),0) FROM invoices v JOIN providers p ON p.id=v.provider_id
+        WHERE v.kind='commission' AND p.is_demo=0 AND v.status='مدفوعة') AS commission_paid,
+      (SELECT COALESCE(SUM(v.amount),0) FROM invoices v JOIN providers p ON p.id=v.provider_id
+        WHERE v.kind='commission' AND p.is_demo=0 AND v.status IN ('غير مدفوعة','بانتظار التأكيد')
+          AND v.due_at IS NOT NULL AND date(v.due_at) < date('now')) AS commission_overdue,
+      (SELECT COUNT(*) FROM providers WHERE is_demo=0 AND suspended_at IS NOT NULL
+        AND suspended_for_invoice_id IS NOT NULL) AS suspended_overdue_providers`).first();
+    const pct = (part, total) => total ? Math.round((Number(part || 0) / Number(total)) * 1000) / 10 : 0;
+    if (canRequests) {
+      report.requestsTotal = Number(row.requests_total || 0);
+      report.requestsWithQuotes = Number(row.requests_with_quotes || 0);
+      report.requestsWithoutQuote = report.requestsTotal - report.requestsWithQuotes;
+      report.requestsWithThreePlusQuotes = Number(row.requests_three_plus || 0);
+      report.chosenRequests = Number(row.chosen_requests || 0);
+      report.completedRequests = Number(row.completed_requests || 0);
+      report.quotesTotal = Number(row.quotes_total || 0);
+      report.avgMinutesFirstQuote = Math.round(Number(row.avg_minutes_first_quote || 0) * 10) / 10;
+      report.avgFirstQuoteMinutes = report.avgMinutesFirstQuote;
+      report.overdueFirstResponse = Number(row.overdue_first_response || 0);
+      report.escalatedRequests = Number(row.escalated_requests || 0);
+      report.reinvitedRequests = Number(row.reinvited_requests || 0);
+      report.replacementInvitations = Number(row.replacement_invitations || 0);
+      report.conversionRate = pct(report.chosenRequests, report.requestsTotal);
+      report.firstQuoteRate = pct(report.requestsWithQuotes, report.requestsTotal);
+      report.threePlusQuotesRate = pct(report.requestsWithThreePlusQuotes, report.requestsTotal);
+      report.completedRate = pct(report.completedRequests, report.requestsTotal);
+      const alertRows = await env.DB.prepare(`SELECT r.id,r.code,r.category,r.request_type,r.created_at,
+          r.first_quote_escalated_at,
+          (SELECT COUNT(*) FROM request_invitations i WHERE i.request_id=r.id) AS invited_count,
+          (SELECT COUNT(*) FROM quotes q WHERE q.request_id=r.id) AS quote_count
+        FROM requests r WHERE r.is_demo=0 AND r.status='بانتظار العروض' AND r.chosen_quote_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.request_id=r.id)
+        ORDER BY r.created_at ASC LIMIT 50`).all();
+      alerts = (alertRows.results || []).map((r) => ({ id: r.id, code: r.code, category: r.category,
+        type: r.request_type, createdAt: r.created_at, invitedCount: r.invited_count,
+        quoteCount: r.quote_count, firstQuoteEscalatedAt: r.first_quote_escalated_at || null }));
+    }
+    if (canInvoices) {
+      report.overdueInvoices = Number(row.overdue_invoice_count || 0);
+      report.overdueInvoiceCount = report.overdueInvoices;
+      report.commissionDue = Math.round(Number(row.commission_due || 0) * 100) / 100;
+      report.commissionPaid = Math.round(Number(row.commission_paid || 0) * 100) / 100;
+      report.commissionOverdue = Math.round(Number(row.commission_overdue || 0) * 100) / 100;
+      report.commissionUnpaid = Math.round((report.commissionDue + report.commissionOverdue) * 100) / 100;
+      const events = await env.DB.prepare(`SELECT e.*,v.invoice_no,p.name AS provider_name
+        FROM invoice_collection_events e JOIN invoices v ON v.id=e.invoice_id
+        LEFT JOIN providers p ON p.id=e.provider_id
+        ORDER BY e.created_at DESC LIMIT 100`).all();
+      collectionEvents = (events.results || []).map((e) => ({ id: e.id, invoiceId: e.invoice_id,
+        invoiceNo: e.invoice_no, providerId: e.provider_id, providerName: e.provider_name || null,
+        eventType: e.event_type, details: e.details || "", createdAt: e.created_at }));
+    }
+    if (canProviders) report.suspendedOverdueProviders = Number(row.suspended_overdue_providers || 0);
+  } catch { /* تقرير أصفار صادقة قبل تجهيز المخطط */ }
+  return { report, alerts, collectionEvents };
+}
 function publicAd(a) {
   return { id: a.id, kind: a.kind, title: a.title, body: a.body || "", providerId: a.provider_id || null,
     providerName: a.provider_name || null, imageUrl: a.image_url || "", linkUrl: a.link_url || "",
@@ -929,13 +1531,14 @@ async function activeAdvertisements(env) {
   } catch { return []; }
 }
 function publicMaintenancePlan(v) {
-  return { id: v.id, name: v.name, category: v.category, city: v.city, monthlyPrice: v.monthly_price,
+  return { id: v.id, name: v.name, category: v.category, city: v.city,
+    monthlyPrice: Number(v.monthly_price) > 0 ? v.monthly_price : null,
     currency: v.currency || "SAR", visitsPerMonth: v.visits_per_month, description: v.description || "",
-    active: !!v.active, createdAt: v.created_at };
+    active: !!v.active, published: !!v.active, createdAt: v.created_at };
 }
 async function activeMaintenancePlans(env) {
   try {
-    const rows = await env.DB.prepare("SELECT * FROM maintenance_plans WHERE active=1 ORDER BY monthly_price ASC,created_at DESC LIMIT 50").all();
+    const rows = await env.DB.prepare("SELECT * FROM maintenance_plans WHERE active=1 AND monthly_price>0 ORDER BY monthly_price ASC,created_at DESC LIMIT 50").all();
     return (rows.results || []).map(publicMaintenancePlan);
   } catch { return []; }
 }
@@ -1104,6 +1707,8 @@ function publicRequest(r) {
     visitFeeStatus: r.visit_fee_status || "غير مستحقة", paymentMode: r.payment_mode || "provider_direct",
     responseDueAt: r.response_due_at || null, emergencySlaMinutes: r.emergency_sla_minutes || 0,
     firstQuoteAt: r.first_quote_at || null, chosenAt: r.chosen_at || null, completedAt: r.completed_at || null,
+    firstQuoteEscalatedAt: r.first_quote_escalated_at || null,
+    lastReplacementInvitedAt: r.last_replacement_invited_at || null,
     finalAmount: r.final_amount, customerConfirmedAmount: r.customer_confirmed_amount,
     providerConfirmedAmount: r.provider_confirmed_amount, amountStatus: r.amount_status || "بانتظار التأكيد",
   };
@@ -1185,7 +1790,12 @@ async function providerChosenRequests(env, provider) {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(Promise.allSettled([processWhatsAppDeliveries(env, 25), processEmailDeliveries(env, 25)]));
+    // Cron كل 15 دقيقة في wrangler.toml: تصعيد/بدلاء/تحصيل + قنوات الإشعار القائمة.
+    ctx.waitUntil(Promise.allSettled([
+      processOperations(env),
+      processWhatsAppDeliveries(env, 25),
+      processEmailDeliveries(env, 25),
+    ]));
   },
   async fetch(request, env) {
     const origin = allowedOrigin(request, env);
@@ -1286,7 +1896,12 @@ export default {
         return json({ ok: true, service: "masnaek-plus-api", database: "connected", maxProviders: await maxProviders(env), whatsapp: { enabled: wa.enabled, configured: wa.configured, status: wa.status }, email: await emailSettings(env).then((em) => ({ enabled: em.enabled, configured: em.configured, status: em.status })) }, 200, origin);
       }
       if (request.method === "GET" && path === "/api/bootstrap") {
+        try { await ensureOperationsSchema(env); } catch { /* bootstrap يكمل ببدائل آمنة */ }
+        const operationsSettings = await operationSettings(env).catch(() => null);
         const result = { ok: true, maxProviders: await maxProviders(env), paymentLink: "",
+          providerAvailability: await providerAvailability(env),
+          guidePrices: await publishedGuidePrices(env),
+          operationsSettings, operationSettings: operationsSettings,
           customer: null, provider: null, customerRequests: [], providerRequests: [], providerChosenRequests: [],
           customerNotifications: [], providerNotifications: [], providerInvoices: [], supportTickets: [],
           advertisements: await activeAdvertisements(env), maintenanceSettings: await maintenanceSettings(env),
@@ -1296,7 +1911,10 @@ export default {
           invalidCustomerSession: false, invalidProviderSession: false };
         if (bearer(request)) {
           try {
-            result.customer = await customerAuth(request, env);
+            const customerRow = await customerAuth(request, env);
+            result.customer = { ...customerRow, phoneConfirmed: !!customerRow.phone_confirmed_at,
+              phoneConfirmedAt: customerRow.phone_confirmed_at || null,
+              phoneConfirmationMethod: customerRow.phone_confirmation_method || null };
             result.customerRequests = await customerRequests(env, result.customer.id);
             result.customerNotifications = await listNotifications(env, "customer", result.customer.id);
             result.supportTickets = await myTickets(env, "customer", result.customer.id);
@@ -1310,7 +1928,10 @@ export default {
         }
         if (request.headers.get("x-provider-token")) {
           try {
-            result.provider = await providerAuth(request, env);
+            const providerRow = await providerAuth(request, env);
+            result.provider = { ...providerRow, suspended: !!providerRow.suspended_at,
+              suspendedAt: providerRow.suspended_at || null,
+              suspensionReason: providerRow.suspension_reason || "" };
             result.providerRequests = await providerRequests(env, result.provider);
             result.providerChosenRequests = await providerChosenRequests(env, result.provider);
             result.paymentLink = await settingValue(env, "payment_link", "");
@@ -1327,13 +1948,34 @@ export default {
       }
       if (request.method === "POST" && path === "/api/customers") {
         await assertRateLimit(env, request, "customer_register", 20, 60);
+        try { await ensureOperationsSchema(env); } catch { /* إدخال احتياطي تحت */ }
         const body = await bodyJson(request); requireFields(body, ["name", "phone"]);
         const phone = normalizeSaudiPhone(body.phone);
         if (!phone) throw new HttpError(400, "اكتب رقم جوال سعودي صحيح يبدأ بـ05");
+        // phoneConfirmed (checkbox) أو confirmPhone (إعادة إدخال مطابقة)؛ تأكيد ذاتي مو OTP.
+        const phoneConfirmed = phoneConfirmationFromBody(body, phone);
         const id = crypto.randomUUID(), token = randomToken();
-        await env.DB.prepare("INSERT INTO customers(id,name,phone,token_hash) VALUES (?,?,?,?)")
-          .bind(id, clean(body.name, 120), phone, await sha256(token)).run();
-        return json({ ok: true, customer: { id, name: clean(body.name, 120), phone }, token }, 201, origin);
+        try {
+          await env.DB.prepare(`INSERT INTO customers(id,name,phone,token_hash,phone_confirmed_at,phone_confirmation_method)
+            VALUES (?,?,?,?,CASE WHEN ?=1 THEN datetime('now') ELSE NULL END,CASE WHEN ?=1 THEN 'self_confirmed' ELSE NULL END)`)
+            .bind(id, clean(body.name, 120), phone, await sha256(token), phoneConfirmed ? 1 : 0, phoneConfirmed ? 1 : 0).run();
+        } catch (e) {
+          if (!String(e).includes("phone_confirmed")) throw e;
+          if (phoneConfirmed) throw new HttpError(503, "تأكيد الجوال بانتظار تجهيز قاعدة البيانات");
+          await env.DB.prepare("INSERT INTO customers(id,name,phone,token_hash) VALUES (?,?,?,?)")
+            .bind(id, clean(body.name, 120), phone, await sha256(token)).run();
+        }
+        if (phoneConfirmed) await logEvent(env, "customer_phone_self_confirmed", "customer", id, "self_confirmed");
+        return json({ ok: true, customer: { id, name: clean(body.name, 120), phone,
+          phoneConfirmed, phoneConfirmationMethod: phoneConfirmed ? "self_confirmed" : null }, token }, 201, origin);
+      }
+      if (request.method === "POST" && path === "/api/customers/phone-confirmation") {
+        const customer = await customerAuth(request, env);
+        const body = await bodyJson(request);
+        await requireCustomerPhoneConfirmed(env, customer, body);
+        return json({ ok: true, customer: { id: customer.id, name: customer.name, phone: customer.phone,
+          phoneConfirmed: true, phoneConfirmedAt: customer.phone_confirmed_at,
+          phoneConfirmationMethod: "self_confirmed" } }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/providers") {
         await assertRateLimit(env, request, "provider_register", 10, 60);
@@ -1430,7 +2072,9 @@ export default {
       if (request.method === "POST" && path === "/api/requests") {
         await assertRateLimit(env, request, "request_create", 30, 60);
         const customer = await customerAuth(request, env);
-        const body = await bodyJson(request); requireFields(body, ["type", "category", "description", "district"]);
+        const body = await bodyJson(request);
+        await requireCustomerPhoneConfirmed(env, customer, body);
+        requireFields(body, ["type", "category", "description", "district"]);
         if (!TYPES.has(body.type) || !CATEGORIES.has(body.category)) throw new HttpError(400, "نوع الطلب أو التخصص مو صالح");
         const photo = clean(body.photoDataUrl, 900_000);
         if (photo && !/^data:image\/(png|jpeg|jpg|webp);base64,/.test(photo)) throw new HttpError(400, "صيغة الصورة مو مدعومة");
@@ -1504,6 +2148,7 @@ export default {
           throw e;
         }
         try { await env.DB.prepare("UPDATE requests SET first_quote_at=COALESCE(first_quote_at,datetime('now')) WHERE id=?").bind(body.requestId).run(); } catch {}
+        try { await env.DB.prepare("UPDATE request_invitations SET responded_at=COALESCE(responded_at,datetime('now')) WHERE request_id=? AND provider_id=?").bind(body.requestId, provider.id).run(); } catch {}
         await notify(env, "customer", invited.customer_id, "new_quote", "وصلك عرض أعمى جديد", `طلبك ${invited.code} — قارن العروض واختر الأنسب`, body.requestId);
         await logEvent(env, "quote_submitted", "quote", id, invited.code);
         return json({ ok: true, quote: { id } }, 201, origin);
@@ -1571,22 +2216,27 @@ export default {
                 ? `؛ رسوم زيارة ${row.visit_fee_amount} ر.س ${row.visit_fee_deduct_on_completion ? "مخصومة من قيمة الشغل" : "مستحقة للمزود مباشرة"}` : "";
               const partsNote = Number(row.parts_amount || 0) > 0
                 ? `؛ قطع غيار ${row.parts_amount} ر.س وهامش مسجل ${row.parts_margin_amount || 0} ر.س` : "";
+              const dueAt = commissionDueDate(await operationSettings(env));
               let inserted;
               try {
                 inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
-                  (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,notes,source_type,source_id,source_period,gross_amount,commission_rate)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(invoiceId, invoiceNo, row.provider_id, row.id, "commission", amount,
-                  "SAR", "manual", await settingValue(env, "payment_link", ""),
+                  (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,due_at,notes,source_type,source_id,source_period,gross_amount,commission_rate)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(invoiceId, invoiceNo, row.provider_id, row.id, "commission", amount,
+                  "SAR", "manual", await settingValue(env, "payment_link", ""), dueAt,
                   `عمولة ${rate * 100}% من طلب مكتمل${visitNote}${partsNote}; الدفع للمزود مباشرة والعمولة بفاتورة`,
                   "request", row.id, "", confirmedFinalAmount, rate * 100).run();
               } catch {
                 inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
-                  (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,notes)
-                  VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(invoiceId, invoiceNo, row.provider_id, row.id, "commission", amount,
-                  "SAR", "manual", await settingValue(env, "payment_link", ""),
+                  (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,due_at,notes)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(invoiceId, invoiceNo, row.provider_id, row.id, "commission", amount,
+                  "SAR", "manual", await settingValue(env, "payment_link", ""), dueAt,
                   `عمولة ${rate * 100}% من طلب مكتمل${visitNote}${partsNote}`).run();
               }
-              if (inserted.meta?.changes) await notify(env, "provider", row.provider_id, "invoice", "عندك فاتورة عمولة جديدة", `${invoiceNo} — المبلغ ${amount} SAR`);
+              if (inserted.meta?.changes) {
+                if (dueAt) await recordCollectionEvent(env, invoiceId, row.provider_id, "due_scheduled", `${invoiceNo};due_at=${dueAt}`);
+                await notify(env, "provider", row.provider_id, "invoice", "عندك فاتورة عمولة جديدة",
+                  `${invoiceNo} — المبلغ ${amount} SAR${dueAt ? ` — الاستحقاق ${dueAt}` : ""}`);
+              }
             }
           } catch { /* الفواتير قبل migration 0003/0006 لا تكسر التقييم */ }
         }
@@ -1672,7 +2322,9 @@ export default {
       if (request.method === "POST" && path === "/api/maintenance/contracts") {
         await assertRateLimit(env, request, "maintenance_contract", 20, 60);
         const customer = await customerAuth(request, env);
-        const body = await bodyJson(request); requireFields(body, ["facilityName", "category"]);
+        const body = await bodyJson(request);
+        await requireCustomerPhoneConfirmed(env, customer, body);
+        requireFields(body, ["facilityName", "category"]);
         if (!CATEGORIES.has(body.category)) throw new HttpError(400, "التخصص مو صالح");
         let plan = null;
         if (body.planId) {
@@ -1968,9 +2620,10 @@ export default {
           throw new HttpError(404, "هالمسار مو موجود");
         }
         if (request.method === "GET" && path === "/api/admin/overview") {
+          try { await ensureOperationsSchema(env); } catch { /* بدائل الاستعلام تحت */ }
           let providers;
           try {
-            providers = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,created_at,cr_number,portfolio_url,service_areas,verification_status,verified_at,account_activated,whatsapp_opt_in,whatsapp_opted_at,whatsapp_opt_out_at,email,email_opt_in,email_opted_at,email_opt_out_at
+            providers = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,created_at,cr_number,portfolio_url,service_areas,verification_status,verified_at,account_activated,whatsapp_opt_in,whatsapp_opted_at,whatsapp_opt_out_at,email,email_opt_in,email_opted_at,email_opt_out_at,suspended_at,suspension_reason,suspended_for_invoice_id
               FROM providers ORDER BY approved ASC, created_at DESC LIMIT 500`).all();
           } catch {
             providers = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo,created_at FROM providers ORDER BY approved ASC, created_at DESC LIMIT 500").all();
@@ -2089,7 +2742,21 @@ export default {
               (SELECT COUNT(*) FROM off_platform_reports WHERE status IN ('جديد','قيد المراجعة')) AS off_platform_reports`).first();
             if (canMaintenance) maintenanceMetrics = mm;
           } catch { /* قبل migration 0007 */ }
+          const canSettings = hasAdminPermission(actor, "settings");
+          const ops = await operationsReport(env, { canRequests, canInvoices, canProviders });
+          let allGuidePrices = [];
+          if (canSettings) {
+            try {
+              const guideRows = await env.DB.prepare("SELECT * FROM guide_prices ORDER BY category ASC,sort_order ASC,created_at DESC LIMIT 200").all();
+              allGuidePrices = (guideRows.results || []).map(publicGuidePrice);
+            } catch { allGuidePrices = []; }
+          }
+          const operationsSettings = canSettings ? await operationSettings(env).catch(() => null) : null;
           return json({ ok: true, account: publicAdminAccount(actor),
+            operationsSettings, operationSettings: operationsSettings,
+            guidePrices: allGuidePrices,
+            operationsReport: ops.report, operationsAlerts: ops.alerts,
+            collectionEvents: ops.collectionEvents,
             maxProviders: await maxProviders(env),
             paymentLink: isOwner(actor) ? await settingValue(env, "payment_link", "") : "",
             counts: safeCounts, metrics: { ...safeMetrics, ...adsMetrics, ...maintenanceMetrics },
@@ -2100,6 +2767,56 @@ export default {
             maintenanceSettings: canMaintenance ? await maintenanceSettings(env) : null,
             providers: safeProviders,
             requests: canRequests ? (requests.results || []).map((r) => ({ ...publicRequest(r), customerName: r.customer_name, customerPhone: r.customer_phone, quoteCount: r.quote_count, invitedCount: r.invited_count })) : [] }, 200, origin);
+        }
+        if (path === "/api/admin/guide-prices" || path.startsWith("/api/admin/guide-prices/")) {
+          requireAdminPermission(actor, "settings");
+          try { await ensureOperationsSchema(env); } catch { throw new HttpError(503, "الأسعار الإرشادية بانتظار تجهيز قاعدة البيانات"); }
+          if (request.method === "GET" && path === "/api/admin/guide-prices") {
+            const rows = await env.DB.prepare("SELECT * FROM guide_prices ORDER BY category ASC,sort_order ASC,created_at DESC LIMIT 200").all();
+            return json({ ok: true, guidePrices: (rows.results || []).map(publicGuidePrice) }, 200, origin);
+          }
+          if (request.method === "POST" && path === "/api/admin/guide-prices") {
+            const guide = validateGuidePrice(await bodyJson(request));
+            const id = crypto.randomUUID();
+            await env.DB.prepare(`INSERT INTO guide_prices
+              (id,category,request_type,title,description,unit,min_price,max_price,currency,city,active,sort_order,created_by)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, guide.category, guide.requestType, guide.title,
+              guide.description, guide.unit, guide.minPrice, guide.maxPrice, guide.currency, guide.city,
+              guide.active, guide.sortOrder, actor.id).run();
+            await logAdmin(env, guide.active ? "publish_guide_price" : "create_guide_price", "guide_price", id,
+              `${guide.category};min=${guide.minPrice};max=${guide.maxPrice ?? ""};active=${guide.active}`, actor);
+            const created = await env.DB.prepare("SELECT * FROM guide_prices WHERE id=?").bind(id).first();
+            return json({ ok: true, guidePrice: publicGuidePrice(created) }, 201, origin);
+          }
+          const guideMatch = path.match(/^\/api\/admin\/guide-prices\/([^/]+)$/);
+          if (guideMatch && request.method === "PATCH") {
+            const existing = await env.DB.prepare("SELECT * FROM guide_prices WHERE id=?").bind(guideMatch[1]).first();
+            if (!existing) throw new HttpError(404, "السعر الإرشادي مو موجود");
+            const guide = validateGuidePrice(await bodyJson(request), existing);
+            await env.DB.prepare(`UPDATE guide_prices SET category=?,request_type=?,title=?,description=?,unit=?,
+              min_price=?,max_price=?,currency=?,city=?,active=?,sort_order=?,updated_at=datetime('now') WHERE id=?`)
+              .bind(guide.category, guide.requestType, guide.title, guide.description, guide.unit,
+                guide.minPrice, guide.maxPrice, guide.currency, guide.city, guide.active, guide.sortOrder,
+                existing.id).run();
+            await logAdmin(env, guide.active ? "publish_guide_price" : "update_guide_price", "guide_price", existing.id,
+              `${guide.category};active=${guide.active}`, actor);
+            const updated = await env.DB.prepare("SELECT * FROM guide_prices WHERE id=?").bind(existing.id).first();
+            return json({ ok: true, guidePrice: publicGuidePrice(updated) }, 200, origin);
+          }
+          if (guideMatch && request.method === "DELETE") {
+            const result = await env.DB.prepare("DELETE FROM guide_prices WHERE id=?").bind(guideMatch[1]).run();
+            if (!result.meta?.changes) throw new HttpError(404, "السعر الإرشادي مو موجود");
+            await logAdmin(env, "delete_guide_price", "guide_price", guideMatch[1], "", actor);
+            return json({ ok: true }, 200, origin);
+          }
+          throw new HttpError(404, "هالمسار مو موجود");
+        }
+        if (request.method === "POST" && path === "/api/admin/operations/process") {
+          requireAdminPermission(actor, "settings");
+          const result = await processOperations(env);
+          await logAdmin(env, "process_operations", "operations", "",
+            `escalated=${result.escalated};replacement=${result.replacementInvited};overdue=${result.commissionOverdue};suspended=${result.providersSuspended}`, actor);
+          return json({ ok: true, result }, 200, origin);
         }
         if (path === "/api/admin/advertisements" || path.startsWith("/api/admin/advertisements/")) {
           requireAdminPermission(actor, "ads");
@@ -2174,18 +2891,27 @@ export default {
             if (!CATEGORIES.has(body.category)) throw new HttpError(400, "التخصص مو صالح");
             const visits = Number(body.visitsPerMonth || 1);
             if (!Number.isInteger(visits) || visits < 1 || visits > 31) throw new HttpError(400, "عدد الزيارات الشهرية مو صالح");
+            const monthlyPrice = body.monthlyPrice === null || body.monthlyPrice === undefined || body.monthlyPrice === ""
+              ? 0 : moneyAmount(body.monthlyPrice, "سعر خطة الصيانة");
+            const planActive = body.active === undefined
+              ? (body.published === undefined ? (monthlyPrice > 0 ? 1 : 0) : (body.published ? 1 : 0))
+              : (body.active ? 1 : 0);
+            if (planActive && monthlyPrice <= 0) {
+              throw new HttpError(400, "ما تننشر خطة صيانة بدون سعر شهري حقيقي تدخله الإدارة؛ احفظها مسودة بـ monthlyPrice: null");
+            }
             const id = crypto.randomUUID();
             try {
               await env.DB.prepare(`INSERT INTO maintenance_plans(id,name,category,city,monthly_price,currency,visits_per_month,description,active)
                 VALUES (?,?,?,?,?,?,?,?,?)`).bind(id, clean(body.name, 160), body.category, clean(body.city, 80) || "الرياض",
-                moneyAmount(body.monthlyPrice, "سعر خطة الصيانة"), "SAR", visits,
-                maskContactLeaks(body.description, 500), body.active === false ? 0 : 1).run();
+                monthlyPrice, "SAR", visits,
+                maskContactLeaks(body.description, 500), planActive).run();
             } catch (e) {
               if (String(e).includes("maintenance_plans")) throw new HttpError(503, "خطط الصيانة بانتظار migration 0007");
               throw e;
             }
-            await logAdmin(env, "create_maintenance_plan", "maintenance_plan", id, body.category, actor);
-            return json({ ok: true, plan: { id } }, 201, origin);
+            await logAdmin(env, planActive ? "publish_maintenance_plan" : "create_maintenance_plan", "maintenance_plan", id, body.category, actor);
+            const createdPlan = await env.DB.prepare("SELECT * FROM maintenance_plans WHERE id=?").bind(id).first();
+            return json({ ok: true, plan: publicMaintenancePlan(createdPlan) }, 201, origin);
           }
           const planMatch = path.match(/^\/api\/admin\/maintenance\/plans\/([^/]+)$/);
           if (request.method === "PATCH" && planMatch) {
@@ -2198,14 +2924,24 @@ export default {
             if (!CATEGORIES.has(category)) throw new HttpError(400, "التخصص مو صالح");
             const visits = Number(body.visitsPerMonth ?? existing.visits_per_month);
             if (!Number.isInteger(visits) || visits < 1 || visits > 31) throw new HttpError(400, "عدد الزيارات الشهرية مو صالح");
+            const monthlyPrice = body.monthlyPrice === undefined
+              ? Number(existing.monthly_price || 0)
+              : (body.monthlyPrice === null || body.monthlyPrice === "" ? 0 : moneyAmount(body.monthlyPrice, "سعر خطة الصيانة"));
+            const planActive = body.active === undefined
+              ? (body.published === undefined ? existing.active : (body.published ? 1 : 0))
+              : (body.active ? 1 : 0);
+            if (planActive && monthlyPrice <= 0) {
+              throw new HttpError(400, "ما تننشر خطة صيانة بدون سعر شهري حقيقي تدخله الإدارة؛ احفظها مسودة بـ monthlyPrice: null");
+            }
             await env.DB.prepare(`UPDATE maintenance_plans SET name=?,category=?,city=?,monthly_price=?,visits_per_month=?,
               description=?,active=?,updated_at=datetime('now') WHERE id=?`).bind(
               clean(body.name ?? existing.name, 160), category, clean(body.city ?? existing.city, 80) || "الرياض",
-              moneyAmount(body.monthlyPrice ?? existing.monthly_price, "سعر خطة الصيانة"), visits,
+              monthlyPrice, visits,
               maskContactLeaks(body.description ?? existing.description, 500),
-              body.active === undefined ? existing.active : (body.active ? 1 : 0), existing.id).run();
-            await logAdmin(env, "update_maintenance_plan", "maintenance_plan", existing.id, category, actor);
-            return json({ ok: true }, 200, origin);
+              planActive, existing.id).run();
+            await logAdmin(env, planActive ? "publish_maintenance_plan" : "update_maintenance_plan", "maintenance_plan", existing.id, category, actor);
+            const updatedPlan = await env.DB.prepare("SELECT * FROM maintenance_plans WHERE id=?").bind(existing.id).first();
+            return json({ ok: true, plan: publicMaintenancePlan(updatedPlan) }, 200, origin);
           }
           const contractMatch = path.match(/^\/api\/admin\/maintenance\/contracts\/([^/]+)(?:\/(visits|invoice))?$/);
           if (contractMatch) {
@@ -2264,16 +3000,19 @@ export default {
               const amount = Math.round(Number(contract.monthly_price || 0) * rate * 100) / 100;
               const id = crypto.randomUUID();
               const invoiceNo = "INV-" + new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + id.slice(0, 6).toUpperCase();
+              const dueAt = commissionDueDate(await operationSettings(env));
               const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
-                (id,invoice_no,provider_id,kind,amount,currency,payment_method,payment_url,notes,source_type,source_id,source_period,gross_amount,commission_rate)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, invoiceNo, contract.provider_id, "commission", amount, "SAR", "manual",
-                await settingValue(env, "payment_link", ""),
+                (id,invoice_no,provider_id,kind,amount,currency,payment_method,payment_url,due_at,notes,source_type,source_id,source_period,gross_amount,commission_rate)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, invoiceNo, contract.provider_id, "commission", amount, "SAR", "manual",
+                await settingValue(env, "payment_link", ""), dueAt,
                 `عمولة ${rate * 100}% من عقد صيانة شهري ${contract.code} لفترة ${period}; العميل يدفع للمزود مباشرة والعمولة بفاتورة`,
                 "maintenance_contract", contract.id, period, Number(contract.monthly_price || 0), rate * 100).run();
               if (!inserted.meta?.changes) throw new HttpError(409, "فاتورة عمولة هالعقد لهالفترة موجودة من قبل");
+              if (dueAt) await recordCollectionEvent(env, id, contract.provider_id, "due_scheduled", `${invoiceNo};due_at=${dueAt}`);
               await logAdmin(env, "create_maintenance_contract_invoice", "invoice", id, `${contract.code};${period}`, actor);
-              await notify(env, "provider", contract.provider_id, "invoice", "فاتورة عمولة عقد صيانة", `${invoiceNo} — ${amount} SAR`);
-              return json({ ok: true, invoice: { id, invoiceNo, amount, period } }, 201, origin);
+              await notify(env, "provider", contract.provider_id, "invoice", "فاتورة عمولة عقد صيانة",
+                `${invoiceNo} — ${amount} SAR${dueAt ? ` — الاستحقاق ${dueAt}` : ""}`);
+              return json({ ok: true, invoice: { id, invoiceNo, amount, period, dueAt } }, 201, origin);
             }
           }
           const visitMatch = path.match(/^\/api\/admin\/maintenance\/visits\/([^/]+)$/);
@@ -2316,14 +3055,17 @@ export default {
               const amount = Math.round(Number(row.visit_fee_amount) * rate * 100) / 100;
               const id = crypto.randomUUID();
               const invoiceNo = "INV-" + new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + id.slice(0, 6).toUpperCase();
+              const dueAt = commissionDueDate(await operationSettings(env));
               const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO invoices
-                (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,notes,source_type,source_id,source_period,gross_amount,commission_rate)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, invoiceNo, row.provider_id, row.id, "commission", amount, "SAR", "manual",
-                await settingValue(env, "payment_link", ""),
+                (id,invoice_no,provider_id,request_id,kind,amount,currency,payment_method,payment_url,due_at,notes,source_type,source_id,source_period,gross_amount,commission_rate)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, invoiceNo, row.provider_id, row.id, "commission", amount, "SAR", "manual",
+                await settingValue(env, "payment_link", ""), dueAt,
                 `عمولة ${rate * 100}% من رسوم زيارة وكشف بدون تنفيذ شغل؛ العميل يدفع للمزود مباشرة`,
                 "visit_fee", row.id, "", Number(row.visit_fee_amount), rate * 100).run();
               if (!inserted.meta?.changes) throw new HttpError(409, "عمولة رسوم الزيارة مسجلة من قبل");
-              await notify(env, "provider", row.provider_id, "invoice", "فاتورة عمولة رسوم زيارة", `${invoiceNo} — ${amount} SAR`);
+              if (dueAt) await recordCollectionEvent(env, id, row.provider_id, "due_scheduled", `${invoiceNo};due_at=${dueAt}`);
+              await notify(env, "provider", row.provider_id, "invoice", "فاتورة عمولة رسوم زيارة",
+                `${invoiceNo} — ${amount} SAR${dueAt ? ` — الاستحقاق ${dueAt}` : ""}`);
             }
             await logAdmin(env, "maintenance_visit_fee_outcome", "request", row.id, outcome, actor);
             return json({ ok: true, outcome }, 200, origin);
@@ -2336,7 +3078,18 @@ export default {
           const body = await bodyJson(request);
           if (typeof body.approved !== "boolean") throw new HttpError(400, "حدد الاعتماد أو الإيقاف صراحة");
           const approved = body.approved ? 1 : 0;
-          const result = await env.DB.prepare("UPDATE providers SET approved=?,updated_at=datetime('now') WHERE id=?").bind(approved, approve[1]).run();
+          try { await ensureOperationsSchema(env); } catch { /* تحديث احتياطي تحت */ }
+          let result;
+          try {
+            result = approved
+              ? await env.DB.prepare(`UPDATE providers SET approved=1,suspended_at=NULL,suspension_reason='',
+                  suspended_for_invoice_id=NULL,updated_at=datetime('now') WHERE id=?`).bind(approve[1]).run()
+              : await env.DB.prepare(`UPDATE providers SET approved=0,suspended_at=datetime('now'),
+                  suspension_reason=?,suspended_for_invoice_id=NULL,updated_at=datetime('now') WHERE id=?`)
+                  .bind(clean(body.reason, 300) || "إيقاف يدوي من الإدارة", approve[1]).run();
+          } catch {
+            result = await env.DB.prepare("UPDATE providers SET approved=?,updated_at=datetime('now') WHERE id=?").bind(approved, approve[1]).run();
+          }
           if (!result.meta?.changes) throw new HttpError(404, "المزود مو موجود");
           await logAdmin(env, approved ? "approve_provider" : "suspend_provider", "provider", approve[1], "", actor);
           await notify(env, "provider", approve[1], approved ? "provider_approved" : "provider_suspended",
@@ -2392,6 +3145,9 @@ export default {
           if (body.maintenanceSettings !== undefined) requireAdminPermission(actor, "maintenance");
           if (body.whatsappSettings !== undefined) requireOwner(actor);
           if (body.emailSettings !== undefined) requireOwner(actor);
+          if (body.operationsSettings !== undefined || body.operationSettings !== undefined) {
+            requireAdminPermission(actor, "settings");
+          }
           const out = { ok: true };
           if (body.maxProviders !== undefined) {
             const value = Number(body.maxProviders);
@@ -2454,6 +3210,15 @@ export default {
             await logAdmin(env, "update_email_settings", "settings", "email", `enabled=${enabled}`, actor);
             out.email = await emailAdminData(env);
           }
+          if (body.operationsSettings !== undefined || body.operationSettings !== undefined) {
+            try { await ensureOperationsSchema(env); } catch { throw new HttpError(503, "إعدادات التشغيل بانتظار تجهيز قاعدة البيانات"); }
+            const current = await operationSettings(env);
+            const next = validateOperationSettings(body.operationsSettings ?? body.operationSettings, current);
+            out.operationsSettings = await saveOperationSettings(env, next);
+            out.operationSettings = out.operationsSettings;
+            await logAdmin(env, "update_operations_settings", "settings", "operations",
+              `escalation=${next.escalationEnabled}/${next.escalationAfterHours};reinvite=${next.reinviteEnabled}/${next.reinviteAfterHours}/${next.reinviteMaxRounds};due=${next.commissionDueDays};reminder=${next.commissionReminderAfterDays};suspend=${next.suspendOverdueEnabled}/${next.suspendWarningDays}/${next.suspendAfterOverdueDays}`, actor);
+          }
           return json(out, 200, origin);
         }
         const verify = path.match(/^\/api\/admin\/providers\/([^/]+)\/verification$/);
@@ -2482,8 +3247,9 @@ export default {
           if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) throw new HttpError(400, "حط مبلغ صحيح أكبر من صفر");
           const currency = clean(body.currency, 20).toUpperCase();
           if (currency && !/^[A-Z]{3}$/.test(currency)) throw new HttpError(400, "اكتب رمز العملة بثلاثة حروف أو اتركه فاضي");
-          const dueAt = clean(body.dueAt, 40);
-          if (dueAt && !/^\d{4}-\d{2}-\d{2}$/.test(dueAt)) throw new HttpError(400, "تاريخ الاستحقاق مو صالح");
+          const suppliedDueAt = clean(body.dueAt, 40);
+          if (suppliedDueAt && !/^\d{4}-\d{2}-\d{2}$/.test(suppliedDueAt)) throw new HttpError(400, "تاريخ الاستحقاق مو صالح");
+          const dueAt = suppliedDueAt || commissionDueDate(await operationSettings(env));
           const kind = ["commission", "subscription", "manual"].includes(body.kind) ? body.kind : "manual";
           const method = ["manual", "bank_transfer", "payment_link"].includes(body.paymentMethod) ? body.paymentMethod : "manual";
           const paymentUrl = clean(body.paymentUrl, 500) || (method === "payment_link" ? await settingValue(env, "payment_link", "") : "");
@@ -2505,10 +3271,12 @@ export default {
             if (String(e).includes("UNIQUE")) throw new HttpError(409, "فيه فاتورة عمولة مسجلة لهالطلب من قبل، ما نكررها");
             throw new HttpError(503, "الفواتير بانتظار تفعيل migration 0003 على قاعدة البيانات");
           }
+          if (dueAt) await recordCollectionEvent(env, id, body.providerId, "due_scheduled", `${invoiceNo};due_at=${dueAt}`);
           await logAdmin(env, "create_invoice", "invoice", id, invoiceNo, actor);
-          await notify(env, "provider", body.providerId, "invoice", "عندك فاتورة جديدة", `${invoiceNo} — المبلغ ${amount}${currency ? " " + currency : ""}`);
+          await notify(env, "provider", body.providerId, "invoice", "عندك فاتورة جديدة",
+            `${invoiceNo} — المبلغ ${amount}${currency ? " " + currency : ""}${dueAt ? ` — الاستحقاق ${dueAt}` : ""}`);
           await logEvent(env, "invoice_created", "invoice", id, invoiceNo);
-          return json({ ok: true, invoice: { id, invoiceNo } }, 201, origin);
+          return json({ ok: true, invoice: { id, invoiceNo, dueAt } }, 201, origin);
         }
         const invoicePatch = path.match(/^\/api\/admin\/invoices\/([^/]+)$/);
         if (request.method === "PATCH" && invoicePatch) {
@@ -2532,6 +3300,17 @@ export default {
               paid_at=CASE WHEN ?='مدفوعة' THEN datetime('now') ELSE NULL END,updated_at=datetime('now') WHERE id=?`)
               .bind(status, status, invoicePatch[1]).run();
           } catch { throw new HttpError(503, "الفواتير بانتظار تفعيل migration 0003 على قاعدة البيانات"); }
+          await recordCollectionEvent(env, invoicePatch[1], inv.provider_id,
+            status === "مدفوعة" ? "paid" : status === "ملغاة" ? "cancelled" : "status_changed",
+            `${inv.invoice_no};${inv.status}->${status}`);
+          if (status === "مدفوعة") {
+            try {
+              const suspended = await env.DB.prepare(`SELECT id,name FROM providers
+                WHERE suspended_for_invoice_id=? AND suspended_at IS NOT NULL`).bind(invoicePatch[1]).first();
+              if (suspended) await notify(env, "admin", "", "provider_still_suspended_after_payment",
+                "مزود سدد وما زال موقوفاً", `${suspended.name} — ${inv.invoice_no} — إعادة التفعيل بقرار الإدارة`);
+            } catch { /* قبل 0010 */ }
+          }
           await logAdmin(env, "update_invoice_status", "invoice", invoicePatch[1], status, actor);
           if (inv?.provider_id) await notify(env, "provider", inv.provider_id, "invoice_status", "تحديث حالة فاتورة", `${inv.invoice_no} — ${status}`);
           await logEvent(env, "invoice_status", "invoice", invoicePatch[1], status);
@@ -2562,7 +3341,7 @@ export default {
         if (request.method === "GET" && path === "/api/admin/export") {
           requireOwner(actor);
           const tables = ["customers", "providers", "requests", "request_invitations", "quotes", "ratings", "settings", "admin_accounts", "admin_actions",
-            "notifications", "app_events", "error_events", "invoices", "support_tickets", "advertisements", "maintenance_plans", "maintenance_contracts", "maintenance_visits", "request_messages", "off_platform_reports", "whatsapp_deliveries", "email_deliveries"];
+            "notifications", "app_events", "error_events", "invoices", "support_tickets", "advertisements", "maintenance_plans", "maintenance_contracts", "maintenance_visits", "request_messages", "off_platform_reports", "whatsapp_deliveries", "email_deliveries", "guide_prices", "invoice_collection_events"];
           const backup = { exportedAt: new Date().toISOString(), service: "masnaek-plus", tables: {}, truncatedTables: [] };
           for (const table of tables) {
             try {
@@ -2583,7 +3362,7 @@ export default {
           requireAdminPermission(actor, "requests");
           const row = await env.DB.prepare("SELECT id,code,category,is_demo FROM requests WHERE id=? AND chosen_quote_id IS NULL AND status='بانتظار العروض'").bind(reinvite[1]).first();
           if (!row) throw new HttpError(404, "الطلب مو موجود أو مغلق");
-          const invitedIds = await inviteProviders(env, row);
+          const invitedIds = await inviteProviders(env, row, "manual");
           for (const pid of invitedIds) await notify(env, "provider", pid, "new_request", "وصلك طلب جديد للتسعير الأعمى", `${row.code} — ${row.category}`, row.id);
           const whatsapp = row.is_demo ? { queued: 0, waitingConfig: 0, skippedNoOptIn: invitedIds.length, sent: 0, failed: 0 }
             : await queueWhatsAppForInvited(env, row, invitedIds);
@@ -2651,7 +3430,7 @@ export default {
         error: hashUnsupported
           ? "تعذر تجهيز كلمة سر الإدارة على الخادم، حدّث نسخة الخادم وحاول مرة ثانية"
           : status === 500 ? "صار خطأ بالخادم، حاول مرة ثانية وإذا تكرر تواصل مع الدعم" : error.message,
-        errorCode: hashUnsupported ? "ADMIN_PASSWORD_HASH_UNSUPPORTED" : status === 500 ? "SERVER_ERROR" : "REQUEST_ERROR",
+        errorCode: hashUnsupported ? "ADMIN_PASSWORD_HASH_UNSUPPORTED" : status === 500 ? "SERVER_ERROR" : (error.code || "REQUEST_ERROR"),
       }, status, origin);
     }
   },

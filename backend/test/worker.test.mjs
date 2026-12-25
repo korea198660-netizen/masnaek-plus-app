@@ -25,6 +25,7 @@ sqlite.exec(readFileSync(new URL("../migrations/0006_provider_activation_integri
 sqlite.exec(readFileSync(new URL("../migrations/0007_ads_maintenance.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0008_whatsapp_notifications.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0009_email_notifications.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0010_operations.sql", import.meta.url), "utf8"));
 
 class Statement {
   constructor(sql) { this.sql = sql; this.values = []; }
@@ -111,8 +112,10 @@ assert.equal(r.status, 200);
 r = await call(`/api/admin/providers/${provider.id}/verification`, { method: "PATCH", headers: { "x-admin-session": adminSession }, body: JSON.stringify({ status: "موثق" }) });
 assert.equal(r.status, 200);
 
-r = await call("/api/customers", { method: "POST", body: JSON.stringify({ name: "عميل اختبار", phone: "0502222222" }) });
+r = await call("/api/customers", { method: "POST", body: JSON.stringify({ name: "عميل اختبار", phone: "0502222222", phoneConfirmed: true, confirmPhone: "0502222222" }) });
 assert.equal(r.status, 201);
+assert.equal(r.data.customer.phoneConfirmed, true);
+assert.equal(r.data.customer.phoneConfirmationMethod, "self_confirmed");
 const customerToken = r.data.token;
 
 r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
@@ -167,6 +170,7 @@ r = await call("/api/bootstrap", { headers: { "x-provider-token": providerToken 
 assert.equal(r.data.providerInvoices.length, 1);
 assert.equal(r.data.providerInvoices[0].amount, 90);
 assert.equal(r.data.providerInvoices[0].currency, "SAR");
+assert.ok(r.data.providerInvoices[0].dueAt); // due_at تلقائي حسب إعداد الاستحقاق
 assert.equal(r.data.providerChosenRequests.length, 1);
 assert.equal(r.data.providerChosenRequests[0].customerPhone, "0502222222");
 const invoiceId = r.data.providerInvoices[0].id;
@@ -640,5 +644,314 @@ assert.equal(r.status, 200);
   const inviteCount = sqlite.prepare("SELECT COUNT(*) AS n FROM request_invitations WHERE request_id=?").get(requestId).n;
   assert.ok(inviteCount <= 6);
 }
+
+
+// عمليات 0010: إعدادات عقد الواجهة، أسعار إرشادية، خطط بلا سعر وهمي، تأكيد جوال
+{
+  r = await call("/api/bootstrap");
+  assert.deepEqual(r.data.guidePrices, []); // لا أسعار افتراضية وهمية
+  assert.equal(r.data.providerAvailability.byCategory["زجاج"], 0);
+  assert.ok(r.data.providerAvailability.approvedActiveProviders >= 1);
+  assert.ok(r.data.providerAvailability.approvedActiveProviders < 123); // المستوردون ما ينحسبون
+  assert.equal(r.data.operationsSettings.escalationEnabled, true);
+  assert.equal(r.data.operationsSettings.reinviteMaxRounds, null); // null = غير مضبوط
+
+  r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ operationsSettings: { escalationAfterHours: 1, reinviteAfterHours: 1,
+      reinviteMaxRounds: 1, commissionDueDays: 7, commissionReminderAfterDays: 1,
+      suspendOverdueEnabled: false, suspendWarningDays: 1, suspendAfterOverdueDays: 3 } }) });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.operationsSettings.escalationAfterHours, 1);
+  assert.equal(r.data.operationsSettings.suspendOverdueEnabled, false);
+  r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ operationsSettings: { escalationAfterHours: 0 } }) });
+  assert.equal(r.status, 400);
+
+  // أسعار إرشادية: مسودة لا تظهر، منشورة تظهر، إيقاف يخفي، وحذف
+  r = await call("/api/admin/guide-prices", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ title: "باب حديد إرشادي", category: "حديد", city: "الرياض",
+      minPrice: 1000, maxPrice: 2000, unit: "باب", description: "سعر إرشادي من الإدارة", published: false }) });
+  assert.equal(r.status, 201); assert.equal(r.data.guidePrice.published, false);
+  const guideId = r.data.guidePrice.id;
+  r = await call("/api/bootstrap");
+  assert.equal(r.data.guidePrices.some((g) => g.id === guideId), false);
+  r = await call(`/api/admin/guide-prices/${guideId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ published: true }) });
+  assert.equal(r.status, 200); assert.equal(r.data.guidePrice.active, true);
+  r = await call("/api/bootstrap");
+  const publishedGuide = r.data.guidePrices.find((g) => g.id === guideId);
+  assert.ok(publishedGuide); assert.equal(publishedGuide.minPrice, 1000); assert.equal(publishedGuide.maxPrice, 2000);
+  r = await call("/api/admin/guide-prices", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ title: "غلط", category: "حديد", minPrice: 2000, maxPrice: 1000, published: true }) });
+  assert.equal(r.status, 400);
+  r = await call("/api/admin/guide-prices", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ title: "بلا سعر", category: "حديد", minPrice: 0, published: true }) });
+  assert.equal(r.status, 400);
+  r = await call(`/api/admin/guide-prices/${guideId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ active: false }) });
+  assert.equal(r.status, 200);
+  r = await call("/api/bootstrap");
+  assert.equal(r.data.guidePrices.some((g) => g.id === guideId), false);
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
+  assert.ok(r.data.guidePrices.some((g) => g.id === guideId)); // الإدارة ترى الكل
+  assert.equal(r.data.operationsSettings.commissionDueDays, 7);
+  r = await call(`/api/admin/guide-prices/${guideId}`, { method: "DELETE", headers: { "x-admin-session": adminSession } });
+  assert.equal(r.status, 200);
+
+  // خطط صيانة: حفظ بلا سعر monthlyPrice:null مسودة، والنشر يرفض بلا سعر
+  r = await call("/api/admin/maintenance/plans", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ name: "خطة مسودة", category: "خشب", monthlyPrice: null, published: false }) });
+  assert.equal(r.status, 201); assert.equal(r.data.plan.monthlyPrice, null); assert.equal(r.data.plan.published, false);
+  const draftPlanId = r.data.plan.id;
+  r = await call("/api/bootstrap");
+  assert.equal(r.data.maintenancePlans.some((plan) => plan.id === draftPlanId), false);
+  r = await call(`/api/admin/maintenance/plans/${draftPlanId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ published: true }) });
+  assert.equal(r.status, 400);
+  r = await call(`/api/admin/maintenance/plans/${draftPlanId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ monthlyPrice: 800, published: true }) });
+  assert.equal(r.status, 200); assert.equal(r.data.plan.monthlyPrice, 800); assert.equal(r.data.plan.published, true);
+  r = await call("/api/bootstrap");
+  assert.ok(r.data.maintenancePlans.some((plan) => plan.id === draftPlanId));
+  r = await call(`/api/admin/maintenance/plans/${draftPlanId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ published: false, monthlyPrice: null }) });
+  assert.equal(r.status, 200); assert.equal(r.data.plan.monthlyPrice, null);
+  r = await call("/api/bootstrap");
+  assert.equal(r.data.maintenancePlans.some((plan) => plan.id === draftPlanId), false);
+
+  // تأكيد جوال: تسجيل بلا تأكيد ثم رفض طلب، مطابقة خاطئة، ثم checkbox
+  r = await call("/api/customers", { method: "POST", body: JSON.stringify({ name: "عميل بلا تأكيد", phone: "0504444444" }) });
+  assert.equal(r.status, 201); assert.equal(r.data.customer.phoneConfirmed, false);
+  const unconfirmedToken = r.data.token;
+  r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${unconfirmedToken}` },
+    body: JSON.stringify({ type: "تصنيع", category: "حديد", description: "باب", district: "النرجس" }) });
+  assert.equal(r.status, 400); assert.equal(r.data.errorCode, "PHONE_CONFIRMATION_REQUIRED");
+  r = await call("/api/customers/phone-confirmation", { method: "POST", headers: { authorization: `Bearer ${unconfirmedToken}` },
+    body: JSON.stringify({ confirmPhone: "0505555555" }) });
+  assert.equal(r.status, 400); assert.equal(r.data.errorCode, "PHONE_CONFIRMATION_MISMATCH");
+  r = await call("/api/customers/phone-confirmation", { method: "POST", headers: { authorization: `Bearer ${unconfirmedToken}` },
+    body: JSON.stringify({ phoneConfirmed: true }) });
+  assert.equal(r.status, 200); assert.equal(r.data.customer.phoneConfirmationMethod, "self_confirmed");
+  assert.equal(JSON.stringify(r.data).includes("OTP") && r.data.customer.phoneConfirmationMethod === "otp", false);
+  r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${unconfirmedToken}` },
+    body: JSON.stringify({ type: "تصنيع", category: "حديد", description: "باب بعد التأكيد", district: "النرجس" }) });
+  assert.equal(r.status, 201);
+  r = await call("/api/customers", { method: "POST", body: JSON.stringify({ name: "مطابقة غلط", phone: "0506666666", confirmPhone: "0507777777" }) });
+  assert.equal(r.status, 400);
+  r = await call("/api/customers", { method: "POST", body: JSON.stringify({ name: "مطابقة صح", phone: "0506666666", confirmPhone: "0506666666" }) });
+  assert.equal(r.status, 201); assert.equal(r.data.customer.phoneConfirmed, true);
+  r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ type: "تصنيع", category: "حديد", description: "باب", district: "النرجس", confirmPhone: "0509999999" }) });
+  assert.equal(r.status, 400); assert.equal(r.data.errorCode, "PHONE_CONFIRMATION_MISMATCH");
+}
+
+// تصعيد أول عرض مرة واحدة + بدلاء عند عدم الرد ضمن حد 12 + استبعاد غير المؤهل
+{
+  let seq = 20000000;
+  const insertProvider = (category, { approved = 1, activated = 1, suspended = false } = {}) => {
+    const id = crypto.randomUUID();
+    sqlite.prepare(`INSERT INTO providers(id,name,category,phone,district,token_hash,approved,is_demo,account_activated,suspended_at,suspension_reason)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(id, `مزود ${category} ${seq}`, category, "05" + String(seq++),
+      "الرياض", "hash-" + id, approved, 0, activated, suspended ? "2026-12-25 00:00:00" : null,
+      suspended ? "إيقاف يدوي من الإدارة" : "");
+    return id;
+  };
+
+  insertProvider("زجاج"); insertProvider("زجاج");
+  r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ type: "تصنيع", category: "زجاج", description: "واجهة زجاج", district: "حطين" }) });
+  assert.equal(r.status, 201); assert.equal(r.data.request.invited, 2);
+  const glassRequestId = r.data.request.id;
+  sqlite.prepare("UPDATE requests SET created_at=datetime('now','-2 days') WHERE id=?").run(glassRequestId);
+  sqlite.prepare("UPDATE request_invitations SET invited_at=datetime('now','-2 days') WHERE request_id=?").run(glassRequestId);
+  insertProvider("زجاج"); insertProvider("زجاج"); insertProvider("زجاج");
+  r = await call("/api/admin/operations/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.result.escalated, 1);
+  assert.equal(r.data.result.replacementInvited, 3);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM request_invitations WHERE request_id=?").get(glassRequestId).n, 5);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM request_invitations WHERE request_id=? AND invitation_kind='replacement'").get(glassRequestId).n, 3);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM notifications WHERE recipient_type='admin' AND event_type='first_quote_escalation' AND request_id=?").get(glassRequestId).n, 1);
+  r = await call("/api/admin/operations/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.data.result.escalated, 0); // دون تكرار
+  assert.equal(r.data.result.replacementInvited, 0);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM notifications WHERE recipient_type='admin' AND event_type='first_quote_escalation' AND request_id=?").get(glassRequestId).n, 1);
+
+  // حد 12 إجمالاً: 12 مؤهلاً + غير معتمد + غير مفعّل + موقوف، ولا بديل يتجاوز الحد
+  for (let i = 0; i < 12; i++) insertProvider("خشب");
+  const unapprovedId = insertProvider("خشب", { approved: 0 });
+  const unactivatedId = insertProvider("خشب", { approved: 1, activated: 0 });
+  const suspendedId = insertProvider("خشب", { approved: 1, suspended: true });
+  r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ type: "تصنيع", category: "خشب", description: "باب خشب", district: "الياسمين" }) });
+  assert.equal(r.status, 201); assert.equal(r.data.request.invited, 12);
+  const woodRequestId = r.data.request.id;
+  sqlite.prepare("UPDATE requests SET created_at=datetime('now','-2 days') WHERE id=?").run(woodRequestId);
+  sqlite.prepare("UPDATE request_invitations SET invited_at=datetime('now','-2 days') WHERE request_id=?").run(woodRequestId);
+  r = await call("/api/admin/operations/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.status, 200);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM request_invitations WHERE request_id=?").get(woodRequestId).n, 12);
+  for (const badId of [unapprovedId, unactivatedId, suspendedId]) {
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM request_invitations WHERE request_id=? AND provider_id=?")
+      .get(woodRequestId, badId).n, 0);
+  }
+  r = await call("/api/bootstrap");
+  assert.equal(r.data.providerAvailability.byCategory["زجاج"], 5);
+  assert.equal(r.data.providerAvailability.byCategory["خشب"], 12);
+
+  // تقرير تشغيل: 3 عروض على طلب الزجاج ثم حقول العقد
+  const glassInvitees = sqlite.prepare("SELECT provider_id FROM request_invitations WHERE request_id=? LIMIT 3").all(glassRequestId);
+  for (const [index, invitee] of glassInvitees.entries()) {
+    sqlite.prepare("INSERT INTO quotes(id,request_id,provider_id,price,duration,warranty,is_demo,created_at) VALUES (?,?,?,?,?,?,0,datetime('now','-2 days','+30 minutes'))")
+      .run(crypto.randomUUID(), glassRequestId, invitee.provider_id, 1000 + index * 100, "5 أيام", "سنة");
+  }
+  sqlite.prepare("UPDATE requests SET first_quote_at=datetime(created_at,'+30 minutes') WHERE id=?").run(glassRequestId);
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
+  assert.equal(r.status, 200);
+  const report = r.data.operationsReport;
+  assert.ok(report.requestsTotal >= 8);
+  assert.ok(report.requestsWithQuotes >= 3);
+  assert.ok(report.requestsWithThreePlusQuotes >= 1);
+  assert.ok(report.chosenRequests >= 2);
+  assert.ok(report.completedRequests >= 2);
+  assert.ok(report.conversionRate > 0);
+  assert.ok(report.quotesTotal >= 5);
+  assert.ok(report.avgMinutesFirstQuote > 0);
+  assert.ok(report.overdueFirstResponse >= 1); // طلب الخشب المصعّد بلا عرض
+  assert.ok(report.reinvitedRequests >= 1);
+  assert.equal(typeof report.overdueInvoices, "number");
+  assert.equal(typeof report.commissionDue, "number");
+  assert.ok(report.commissionPaid >= 90);
+  assert.equal(typeof report.suspendedOverdueProviders, "number");
+}
+
+// تحصيل عمولة: due_at تلقائي، تذكير، انتهاء مهلة، إيقاف فقط عند تفعيل السياسة
+{
+  r = await call("/api/admin/invoices", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ providerId: provider.id, kind: "commission", amount: 100 }) });
+  assert.equal(r.status, 201); assert.ok(r.data.invoice.dueAt);
+  const collectionInvoiceId = r.data.invoice.id;
+  const dueDiff = sqlite.prepare("SELECT CAST(julianday(due_at)-julianday(date('now')) AS INTEGER) AS d FROM invoices WHERE id=?")
+    .get(collectionInvoiceId).d;
+  assert.equal(dueDiff, 7);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM invoice_collection_events WHERE invoice_id=? AND event_type='due_scheduled'")
+    .get(collectionInvoiceId).n, 1);
+
+  sqlite.prepare("UPDATE invoices SET due_at=date('now','-1 day') WHERE id=?").run(collectionInvoiceId);
+  r = await call("/api/admin/operations/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.data.result.commissionOverdue, 1);
+  assert.equal(sqlite.prepare("SELECT approved FROM providers WHERE id=?").get(provider.id).approved, 1);
+  r = await call("/api/admin/operations/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.data.result.commissionOverdue, 0); // تذكير دون تكرار
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM invoice_collection_events WHERE invoice_id=? AND event_type='overdue'")
+    .get(collectionInvoiceId).n, 1);
+
+  sqlite.prepare("UPDATE invoices SET due_at=date('now','-10 days') WHERE id=?").run(collectionInvoiceId);
+  r = await call("/api/admin/operations/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.data.result.providersSuspended, 0); // السياسة غير مفعّلة
+  assert.equal(sqlite.prepare("SELECT approved FROM providers WHERE id=?").get(provider.id).approved, 1);
+
+  r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ operationsSettings: { suspendOverdueEnabled: true } }) });
+  assert.equal(r.status, 200);
+  r = await call("/api/admin/operations/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.data.result.providersSuspended, 1);
+  const suspendedProvider = sqlite.prepare("SELECT * FROM providers WHERE id=?").get(provider.id);
+  assert.equal(suspendedProvider.approved, 0);
+  assert.ok(suspendedProvider.suspended_at);
+  assert.match(suspendedProvider.suspension_reason, /تأخر سداد فاتورة العمولة/);
+  assert.equal(suspendedProvider.suspended_for_invoice_id, collectionInvoiceId);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM invoice_collection_events WHERE invoice_id=? AND event_type='suspend_warning'")
+    .get(collectionInvoiceId).n, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM invoice_collection_events WHERE invoice_id=? AND event_type='provider_suspended'")
+    .get(collectionInvoiceId).n, 1);
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
+  assert.ok(r.data.operationsReport.suspendedOverdueProviders >= 1);
+  assert.ok(r.data.operationsReport.overdueInvoices >= 1);
+  assert.ok(r.data.operationsReport.commissionOverdue >= 100);
+  assert.ok(r.data.collectionEvents.some((e) => e.eventType === "provider_suspended"));
+
+  r = await call("/api/admin/operations/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.data.result.providersSuspended, 0);
+  r = await call(`/api/admin/invoices/${collectionInvoiceId}`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ status: "مدفوعة" }) });
+  assert.equal(r.status, 200);
+  assert.equal(sqlite.prepare("SELECT approved FROM providers WHERE id=?").get(provider.id).approved, 0); // لا إعادة تفعيل تلقائية
+  r = await call(`/api/admin/providers/${provider.id}/approval`, { method: "PATCH", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ approved: true }) });
+  assert.equal(r.status, 200);
+  const reactivated = sqlite.prepare("SELECT approved,suspended_at,suspended_for_invoice_id FROM providers WHERE id=?").get(provider.id);
+  assert.equal(reactivated.approved, 1); assert.equal(reactivated.suspended_at, null);
+  assert.equal(reactivated.suspended_for_invoice_id, null);
+
+  // فاتورة عمولة عقد صيانة جديدة تأخذ due_at تلقائياً أيضاً
+  const contractRow = sqlite.prepare("SELECT id FROM maintenance_contracts LIMIT 1").get();
+  r = await call(`/api/admin/maintenance/contracts/${contractRow.id}/invoice`, { method: "POST",
+    headers: { "x-admin-session": adminSession }, body: JSON.stringify({ period: "2027-01" }) });
+  assert.equal(r.status, 201); assert.ok(r.data.invoice.dueAt);
+
+  // commissionDueDays=null يعني غير مضبوط: فاتورة جديدة بلا due_at تلقائي
+  r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ operationsSettings: { commissionDueDays: null, suspendOverdueEnabled: false } }) });
+  assert.equal(r.data.operationsSettings.commissionDueDays, null);
+  r = await call("/api/admin/invoices", { method: "POST", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ providerId: provider.id, kind: "manual", amount: 10 }) });
+  assert.equal(r.status, 201); assert.equal(r.data.invoice.dueAt, null);
+  r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession },
+    body: JSON.stringify({ operationsSettings: { commissionDueDays: 14 } }) });
+  assert.equal(r.status, 200);
+}
+
+// ensureOperationsSchema دفاعي: قاعدة بلا migration 0010 تعمل bootstrap/عميل/scheduled
+{
+  const fresh = new DatabaseSync(":memory:");
+  for (const file of ["0001_init.sql", "0002_admin_accounts.sql",
+    "0003_notifications_verification_billing_support.sql", "0004_admin_roles_permissions.sql",
+    "0005_rate_limits_indexes.sql", "0006_provider_activation_integrity.sql",
+    "0007_ads_maintenance.sql", "0008_whatsapp_notifications.sql", "0009_email_notifications.sql"]) {
+    fresh.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
+  }
+  class FreshStatement {
+    constructor(sql) { this.sql = sql; this.values = []; }
+    bind(...values) { this.values = values; return this; }
+    async first() { return fresh.prepare(this.sql).get(...this.values) || null; }
+    async all() { return { results: fresh.prepare(this.sql).all(...this.values) }; }
+    async run() {
+      const result = fresh.prepare(this.sql).run(...this.values);
+      return { success: true, meta: { changes: Number(result.changes) } };
+    }
+  }
+  const freshEnv = {
+    DB: { prepare: (sql) => new FreshStatement(sql),
+      batch: async (statements) => Promise.all(statements.map((s) => s.run())) },
+    ADMIN_TOKEN: "fresh-admin-token",
+    ALLOWED_ORIGIN: env.ALLOWED_ORIGIN,
+  };
+  const freshCall = async (path, options = {}) => {
+    const response = await worker.fetch(new Request("https://api.example" + path, {
+      ...options,
+      headers: { origin: env.ALLOWED_ORIGIN, "content-type": "application/json", ...(options.headers || {}) },
+    }), freshEnv);
+    return { status: response.status, data: await response.json() };
+  };
+  let fr = await freshCall("/api/bootstrap");
+  assert.equal(fr.status, 200);
+  assert.deepEqual(fr.data.guidePrices, []);
+  assert.equal(fr.data.providerAvailability.approvedActiveProviders, 0);
+  assert.equal(fr.data.operationsSettings.escalationAfterHours, 4);
+  fr = await freshCall("/api/customers", { method: "POST",
+    body: JSON.stringify({ name: "عميل قاعدة قديمة", phone: "0508888888", confirmPhone: "0508888888" }) });
+  assert.equal(fr.status, 201); assert.equal(fr.data.customer.phoneConfirmed, true);
+  let scheduledPromise = null;
+  await worker.scheduled({}, freshEnv, { waitUntil: (promise) => { scheduledPromise = promise; } });
+  const settled = await scheduledPromise;
+  assert.equal(settled[0].status, "fulfilled"); // processOperations
+  assert.ok(fresh.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='guide_prices'").get());
+  assert.ok(fresh.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='invoice_collection_events'").get());
+  assert.ok(fresh.prepare("PRAGMA table_info(customers)").all().some((c) => c.name === "phone_confirmed_at"));
+  assert.ok(fresh.prepare("PRAGMA table_info(requests)").all().some((c) => c.name === "replacement_rounds"));
+  assert.equal(fresh.prepare("SELECT value FROM settings WHERE key='ops_escalation_after_hours'").get().value, "4");
+}
+
 
 console.log("worker integration test passed");
