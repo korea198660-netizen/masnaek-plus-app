@@ -48,7 +48,7 @@ if("serviceWorker" in navigator){
   navigator.serviceWorker.addEventListener("controllerchange",function(){
     if(hadController&&!swReloaded){swReloaded=true;location.reload()}
   });
-  navigator.serviceWorker.register("sw.js?v=22",{scope:"./",updateViaCache:"none"})
+  navigator.serviceWorker.register("sw.js?v=24",{scope:"./",updateViaCache:"none"})
     .then(function(reg){return reg.update()}).catch(function(){});
 }
 </script>
@@ -276,7 +276,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
     </div>
     <div class="card" id="customerNotifyCard">
       <h2>إشعاراتي</h2>
-      <p class="muted">توصلك هنا تنبيهات العروض والاختيار وردود الدعم. واتساب التلقائي يحتاج مزوداً رسمياً وقوالب معتمدة، ولين يتوفر تقدر تشارك أي تنبيه يدوياً على واتساب.</p>
+      <p class="muted">توصلك هنا تنبيهات العروض والاختيار وردود الدعم. إشعارات التطبيق شغالة، وواتساب التلقائي للمزودين الموافقين يشتغل بعد ربط Meta Business والقالب المعتمد. ولين يكتمل الربط تقدر تشارك أي تنبيه يدوياً على واتساب.</p>
       <div class="row"><button class="btn ghost" id="enableBrowserNotify" type="button">فعّل إشعارات المتصفح</button><button class="btn ghost" id="readCustomerNotify" type="button">علّم الكل كمقروء</button></div>
       <div id="customerNotifications" style="margin-top:10px"><p class="muted">ما عندك إشعارات للحين.</p></div>
     </div>
@@ -310,6 +310,8 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
         <div><label for="provPhone">رقم جوالك للتواصل *</label><input id="provPhone" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
         <div><label for="provDistrictSel">الحي / المنطقة</label><select id="provDistrictSel"></select><input id="provDistrictOther" class="hidden" placeholder="اكتب اسم حيّك"><a class="maplink" id="provMap" href="https://www.google.com/maps/search/?api=1&query=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6" target="_blank" rel="noopener">شف الحي على الخريطة</a></div>
       </div>
+      <label for="provEmail">بريدك الإلكتروني لإشعارات الطلبات (اختياري)</label><input id="provEmail" type="email" autocomplete="email" inputmode="email" dir="ltr" placeholder="name@company.com">
+      <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="provEmailOptIn" style="width:auto;margin-top:4px"> أوافق يوصلني إيميل تلقائي عند دعوتي لطلب مناسب. ما يظهر رقم العميل قبل اختياره عرضي، وأقدر أوقفها من التطبيق أو رابط الإيقاف في الإيميل.</label>
       <h3>توثيق المنشأة (اختياري، يقوّي فرصك)</h3>
       <div class="row">
         <div><label for="provCR">رقم السجل التجاري</label><input id="provCR" inputmode="numeric" placeholder="10xxxxxxxx"></div>
@@ -317,6 +319,7 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       </div>
       <label for="provPortfolio">رابط صور أعمالك</label><input id="provPortfolio" inputmode="url" dir="ltr" placeholder="https://…">
       <p class="muted">السجل ورابط الأعمال تشوفهم الإدارة للتوثيق بس. العميل يشوف شارة «مزود موثق» ومناطق خدمتك مع عرضك الأعمى، واسمك ورابط أعمالك ما يظهرون إلا بعد ما يختار عرضك.</p>
+      <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="provWhatsAppOptIn" style="width:auto;margin-top:4px"> أوافق يوصلني إشعار واتساب تلقائي على جوالي عند دعوتي لطلب مناسب. ما يظهر رقم العميل قبل اختياره عرضي، وأقدر أوقفها من التطبيق أو بالرد بكلمة «إيقاف».</label>
       <p></p>
       <button class="btn block" id="joinProv">سجّل كمزود</button>
       <p class="muted">ما توصلك الطلبات إلا بعد اعتماد الإدارة لك. الطلب يوصلك بوصفه وحيّه بس، وسعرك ما يشوفه المنافسون، وفرصتك أوضح لأن كل طلب يروح لعدد محدود من المزودين.</p>
@@ -332,6 +335,9 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <div class="row"><div><label for="claimPhone">رقم الجوال</label><input id="claimPhone" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
       <div><label for="claimCat">التخصص</label><select id="claimCat"><option>حديد</option><option>ألومنيوم</option><option>خشب</option><option>زجاج</option><option>ستانلس ستيل</option></select></div>
       <div><label for="claimCode">رمز التفعيل</label><input id="claimCode" autocomplete="one-time-code" dir="ltr" placeholder="رمز من الإدارة"></div></div>
+      <label for="claimEmail">بريدك الإلكتروني لإشعارات الطلبات (اختياري)</label><input id="claimEmail" type="email" autocomplete="email" inputmode="email" dir="ltr" placeholder="name@company.com">
+      <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="claimEmailOptIn" style="width:auto;margin-top:4px"> أوافق يوصلني إيميل تلقائي عند دعوتي لطلب مناسب، وأقدر أوقفه أي وقت من التطبيق أو رابط الإيقاف في الإيميل.</label>
+      <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="claimWhatsAppOptIn" style="width:auto;margin-top:4px"> أوافق يوصلني إشعار واتساب تلقائي عند دعوتي لطلب مناسب، وأقدر أوقفه أي وقت من التطبيق أو بالرد بكلمة «إيقاف».</label>
       <p></p><button class="btn block" id="claimProvider" type="button">فعّل حسابي</button>
     </div>
     <div class="card">
@@ -343,7 +349,11 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
     </div>
     <div class="card" id="providerNotifyCard">
       <h2>إشعارات المزود</h2>
-      <div class="row"><button class="btn ghost" id="enableBrowserNotifyProv" type="button">فعّل إشعارات المتصفح</button><button class="btn ghost" id="readProviderNotify" type="button">علّم الكل كمقروء</button></div>
+      <p class="muted" id="providerWhatsAppStatus">إشعارات التطبيق شغالة. واتساب التلقائي يحتاج موافقتك وربط Meta Business والقالب المعتمد.</p>
+      <p class="muted" id="providerEmailStatus">إشعارات الإيميل تحتاج بريدك وموافقتك وربط خدمة بريد رسمية.</p>
+      <div class="row"><div><label for="providerEmailInput">بريد إشعارات الطلبات</label><input id="providerEmailInput" type="email" autocomplete="email" inputmode="email" dir="ltr" placeholder="name@company.com"></div>
+      <div><p></p><button class="btn green" id="toggleEmailOptIn" type="button">فعّل إشعارات الإيميل</button></div></div>
+      <div class="row"><button class="btn ghost" id="enableBrowserNotifyProv" type="button">فعّل إشعارات المتصفح</button><button class="btn green" id="toggleWhatsAppOptIn" type="button">فعّل إشعارات واتساب</button><button class="btn ghost" id="readProviderNotify" type="button">علّم الكل كمقروء</button></div>
       <div id="providerNotifications" style="margin-top:10px"><p class="muted">ما عندك إشعارات للحين.</p></div>
     </div>
     <div class="card" id="providerInvoicesCard">
@@ -450,6 +460,34 @@ input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--brand)}
       <div class="admin-owner-only"><label for="maxProviders">أقصى عدد مزودين لكل طلب (تسعير أعمى)</label>
       <select id="maxProviders"><option value="6">6 مزودين</option><option value="12" selected>12 مزوداً</option></select>
       <p class="muted">كل ما قلّ العدد، زادت فرصة كل مزود يفوز بالطلب.</p></div>
+    </div>
+    <div class="card admin-protected admin-owner-only" id="adminWhatsAppCard">
+      <h2>واتساب تلقائي للمزودين</h2>
+      <p class="muted" id="adminWhatsAppStatus">جارٍ تحميل حالة الربط…</p>
+      <div class="row">
+        <div><label for="whatsappEnabled">الخاصية</label><select id="whatsappEnabled"><option value="1">مفعّلة</option><option value="0">موقوفة</option></select></div>
+        <div><label for="whatsappTemplateName">اسم القالب المعتمد</label><input id="whatsappTemplateName" dir="ltr" value="masnaek_new_request_ar"></div>
+        <div><label for="whatsappTemplateLanguage">لغة القالب</label><input id="whatsappTemplateLanguage" dir="ltr" value="ar"></div>
+      </div>
+      <p class="muted">التوكن ورقم الهاتف ID ما ينحطون هنا ولا في الكود. ينحطون أسراراً في Cloudflare Worker باسم <b dir="ltr">WHATSAPP_ACCESS_TOKEN</b> و<b dir="ltr">WHATSAPP_PHONE_NUMBER_ID</b>. وللويب هوك: <b dir="ltr">WHATSAPP_WEBHOOK_VERIFY_TOKEN</b> و<b dir="ltr">WHATSAPP_APP_SECRET</b>.</p>
+      <label for="whatsappTemplateText">نص القالب المقترح للاعتماد في Meta</label>
+      <textarea id="whatsappTemplateText" readonly></textarea>
+      <p></p><div class="row"><button class="btn block" id="saveWhatsAppSettings" type="button">احفظ إعدادات واتساب</button><button class="btn ghost" id="processWhatsApp" type="button">عالج الانتظار وإعادة المحاولة</button></div>
+      <div id="adminWhatsAppCounts" style="margin-top:12px"></div>
+      <h3>سجل إرسال واتساب</h3>
+      <div id="adminWhatsAppDeliveries"></div>
+    </div>
+    <div class="card admin-protected admin-owner-only" id="adminEmailCard">
+      <h2>إشعارات إيميل تلقائية للمزودين</h2>
+      <p class="muted" id="adminEmailStatus">جارٍ تحميل حالة ربط الإيميل…</p>
+      <div class="row">
+        <div><label for="emailEnabled">الخاصية</label><select id="emailEnabled"><option value="1">مفعّلة</option><option value="0">موقوفة</option></select></div>
+      </div>
+      <p class="muted">الإرسال عبر Resend. مفتاح API ينحط سراً في Cloudflare باسم <b dir="ltr">RESEND_API_KEY</b>، والمرسل في <b dir="ltr">EMAIL_FROM</b> على دومين موثق في Resend. اختياري: <b dir="ltr">EMAIL_REPLY_TO</b> و<b dir="ltr">RESEND_WEBHOOK_SECRET</b> لحالات التسليم والارتداد. لا أسرار في الكود أو الواجهة.</p>
+      <p></p><div class="row"><button class="btn block" id="saveEmailSettings" type="button">احفظ إعدادات الإيميل</button><button class="btn ghost" id="processEmail" type="button">عالج الانتظار وإعادة المحاولة</button></div>
+      <div id="adminEmailCounts" style="margin-top:12px"></div>
+      <h3>سجل إرسال الإيميل</h3>
+      <div id="adminEmailDeliveries"></div>
     </div>
     <div class="card admin-protected" data-admin-perm="ads">
       <h2>الإعلانات والمزود المميز ورعاية التخصص</h2>
@@ -634,7 +672,7 @@ async function refreshRemote(){
     if(data.invalidCustomerSession){customerToken="";localStorage.removeItem("masnaek-customer-token")}
     if(data.invalidProviderSession){providerToken="";localStorage.removeItem("masnaek-provider-token")}
     db.settings.maxProviders=Number(data.maxProviders)===6?6:12;remoteSettingsLoaded=true;
-    db.advertisements=data.advertisements||[];db.maintenanceSettings=data.maintenanceSettings||null;
+    db.advertisements=data.advertisements||[];db.maintenanceSettings=data.maintenanceSettings||null;db.whatsapp=data.whatsapp||null;db.email=data.email||null;
     db.maintenancePlans=data.maintenancePlans||[];db.customerMaintenanceContracts=data.customerMaintenanceContracts||[];
     db.providerMaintenanceContracts=data.providerMaintenanceContracts||[];
     db.requests=(data.customerRequests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,photo:r.photoDataUrl,status:r.status,chosenQuoteId:r.chosenQuoteId,rating:r.rating,demo:r.demo,invited:[],maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeDeductOnCompletion:r.visitFeeDeductOnCompletion,visitFeeStatus:r.visitFeeStatus,paymentMode:r.paymentMode,responseDueAt:r.responseDueAt,firstQuoteAt:r.firstQuoteAt,finalAmount:r.finalAmount,customerConfirmedAmount:r.customerConfirmedAmount,providerConfirmedAmount:r.providerConfirmedAmount,amountStatus:r.amountStatus,messages:r.messages||[]}));
@@ -671,10 +709,10 @@ async function refreshRemote(){
       if(!current())return;
       db.adminCounts=admin.counts;db.adminMetrics=admin.metrics||admin.counts;db.adminInvoices=admin.invoices||[];db.adminTickets=admin.tickets||[];
       db.adminAds=admin.advertisements||[];db.adminMaintenancePlans=admin.maintenancePlans||[];
-      db.adminMaintenanceContracts=admin.maintenanceContracts||[];db.adminMaintenanceVisits=admin.maintenanceVisits||[];
+      db.adminMaintenanceContracts=admin.maintenanceContracts||[];db.adminMaintenanceVisits=admin.maintenanceVisits||[];db.adminWhatsApp=admin.whatsapp||null;db.adminEmail=admin.email||null;
       if(admin.maintenanceSettings)db.maintenanceSettings=admin.maintenanceSettings;
       db.adminEvents=admin.events||[];db.adminErrors=admin.errors||[];db.adminNotifications=admin.adminNotifications||[];db.paymentLink=admin.paymentLink||"";
-      db.adminProviders=(admin.providers||[]).map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق",accountActivated:p.account_activated==null?true:!!p.account_activated}));
+      db.adminProviders=(admin.providers||[]).map(p=>({id:p.id,name:p.name,cat:p.category,phone:p.phone,district:p.district,approved:!!p.approved,demo:!!p.is_demo,crNumber:p.cr_number||"",portfolioUrl:p.portfolio_url||"",serviceAreas:p.service_areas||"",verificationStatus:p.verification_status||"غير موثق",accountActivated:p.account_activated==null?true:!!p.account_activated,whatsappOptIn:!!p.whatsapp_opt_in,email:p.email||"",emailOptIn:!!p.email_opt_in}));
       db.adminRequests=(admin.requests||[]).map(r=>({id:r.id,code:r.code,type:r.type,cat:r.category,desc:r.description,size:r.dimensions,district:r.district,status:r.status,demo:r.demo,name:r.customerName,phone:r.customerPhone,quoteCount:r.quoteCount,invitedCount:r.invitedCount,maintenanceUrgency:r.maintenanceUrgency,visitFeeAmount:r.visitFeeAmount,visitFeeStatus:r.visitFeeStatus,responseDueAt:r.responseDueAt,firstQuoteAt:r.firstQuoteAt,finalAmount:r.finalAmount,amountStatus:r.amountStatus}));
       db.settings.maxProviders=Number(admin.maxProviders)===6?6:12;remoteSettingsLoaded=true;
       if(admin.account){adminAccount=admin.account;sessionStorage.setItem("masnaek-admin-account",JSON.stringify(adminAccount))}
@@ -819,7 +857,7 @@ document.getElementById("joinProv").addEventListener("click",async()=>{
     const phone=document.getElementById("provPhone").value.trim();
     if(!name){toast("اكتب اسم المنشأة");return} if(!validSaudiPhone(phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return}
     try{
-      const data=await api("/api/providers",{method:"POST",body:JSON.stringify({name,category:document.getElementById("provCat").value,phone,district:getDistrict("prov"),referralCode:referredByCode(),crNumber:document.getElementById("provCR").value.trim(),portfolioUrl:document.getElementById("provPortfolio").value.trim(),serviceAreas:document.getElementById("provAreas").value.trim()})});
+      const data=await api("/api/providers",{method:"POST",body:JSON.stringify({name,category:document.getElementById("provCat").value,phone,district:getDistrict("prov"),referralCode:referredByCode(),crNumber:document.getElementById("provCR").value.trim(),portfolioUrl:document.getElementById("provPortfolio").value.trim(),serviceAreas:document.getElementById("provAreas").value.trim(),whatsappOptIn:document.getElementById("provWhatsAppOptIn").checked,email:document.getElementById("provEmail").value.trim(),emailOptIn:document.getElementById("provEmailOptIn").checked})});
       providerToken=data.token;localStorage.setItem("masnaek-provider-token",providerToken);
       document.getElementById("provName").value="";toast("تم تسجيلك بقاعدة البيانات، وطلبك بانتظار اعتماد الإدارة");await refreshRemote();
     }catch(e){toast(e.message)}
@@ -1133,7 +1171,7 @@ function render(){
     visibleProviders.length?visibleProviders.map(p=>'<div class="item quote"><div><b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.cat)+'</span> '+
       (p.approved?'<span class="tag done">معتمد</span>':'<span class="tag wait">بانتظار الاعتماد</span>')+
       (p.demo?' <span class="tag demo">تجريبي</span>':"")+' <span class="tag '+(p.verificationStatus==="موثق"?"done":"wait")+'">'+esc(p.verificationStatus||"غير موثق")+'</span> '+(p.accountActivated===false?'<span class="tag wait">غير مفعّل</span>':'<span class="tag done">مفعّل</span>')+
-      '<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+(p.serviceAreas?" · "+esc(p.serviceAreas):"")+'</div>'+
+      '<div class="muted">'+esc(p.phone||"")+' · '+esc(p.district||"")+(p.serviceAreas?" · "+esc(p.serviceAreas):"")+' · واتساب: '+(p.whatsappOptIn?"موافق":"غير موافق")+' · إيميل: '+(p.emailOptIn?"موافق":"غير موافق")+'</div>'+
       '<div class="muted">'+(p.crNumber?"السجل: "+esc(p.crNumber):"بدون سجل تجاري")+(p.portfolioUrl?' · <a target="_blank" rel="noopener" href="'+esc(safeHttpsUrl(p.portfolioUrl))+'">صور الأعمال</a>':"")+'</div></div>'+
       '<div><button class="btn small '+(p.approved?"ghost":"green")+'" onclick="approveProvider(\''+p.id+'\','+(!p.approved)+')">'+(p.approved?"إيقاف":"اعتماد")+'</button> '+
       '<button type="button" class="btn small ghost" onclick="verifyProvider(\''+p.id+'\',\''+(p.verificationStatus==="موثق"?"مرفوض":"موثق")+'\')">'+(p.verificationStatus==="موثق"?"إلغاء التوثيق":"توثيق")+'</button> '+
@@ -1220,7 +1258,7 @@ function render(){
     :(adminSession?"أنت داخل الإدارة الحين. الجلسة تنتهي من نفسها بعد 12 ساعة."
       :(adminSetupRequired?"ما فيه حساب إدارة للحين. أنشئ أول حساب مرة وحدة برمز إعداد الإدارة من Cloudflare."
         :"سجّل دخولك باسم حساب الإدارة وكلمة السر. الجلسة تنتهي من نفسها بعد 12 ساعة."));
-  renderAds();renderMaintenance();renderAdminAdsMaintenance();
+  renderAds();renderMaintenance();renderAdminAdsMaintenance();renderWhatsApp();renderEmail();
   document.getElementById("stAds").textContent=m.active_ads??0;
   document.getElementById("stMaintenance").textContent=m.maintenance_requests??0;
   document.getElementById("stEmergency").textContent=m.emergency_requests??0;
@@ -1233,6 +1271,64 @@ function render(){
 
 /* ===== إعلانات وصيانة ومحادثة وتأكيد قيمة ===== */
 function localDateTimeValue(iso){if(!iso)return"";const d=new Date(iso);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+function renderWhatsApp(){
+  const wa=db.whatsapp||{};
+  const provider=db.providerAccount;
+  const status=document.getElementById("providerWhatsAppStatus");
+  const toggle=document.getElementById("toggleWhatsAppOptIn");
+  if(status){
+    if(!provider)status.textContent="سجّل أو فعّل حسابك كمزود، وبعدها تقدر توافق على إشعارات واتساب التلقائية أو توقفها.";
+    else if(provider.whatsapp_opt_in)status.textContent=wa.configured?"إشعارات واتساب مفعّلة لحسابك، وتوصلك عند دعوتك لطلب مناسب بدون رقم العميل قبل الاختيار.":"موافقتك على واتساب مسجلة. الإرسال بانتظار ربط Meta Business والرقم والقالب المعتمد، وإشعارات التطبيق شغالة الحين.";
+    else status.textContent="إشعارات واتساب موقوفة لحسابك. فعّلها إذا تبغى تنبيهاً فورياً عند دعوتك لطلب مناسب.";
+  }
+  if(toggle){toggle.textContent=provider&&provider.whatsapp_opt_in?"أوقف إشعارات واتساب":"فعّل إشعارات واتساب";toggle.disabled=!provider}
+  const admin=db.adminWhatsApp;
+  const adminStatus=document.getElementById("adminWhatsAppStatus");
+  if(!adminStatus)return;
+  if(!admin){adminStatus.textContent="سجّل دخولك كمالك حتى تشوف حالة ربط واتساب وسجل الإرسال.";return}
+  const st=admin.settings||{};
+  adminStatus.innerHTML="<b>"+(st.status==="ready"?"مربوط وجاهز للإرسال":st.status==="disabled"?"موقوف من الإدارة":"بانتظار الربط")+"</b> — "+esc(st.note||"")+
+    "<br>التوكن: "+(st.accessTokenConfigured?"موجود في أسرار Cloudflare":"غير موجود")+" · رقم الهاتف ID: "+(st.phoneNumberIdConfigured?"موجود في أسرار Cloudflare":"غير موجود")+
+    " · Webhook verify: "+(st.webhookVerifyConfigured?"موجود":"غير موجود")+" · App secret: "+(st.appSecretConfigured?"موجود":"غير موجود");
+  const enabled=document.getElementById("whatsappEnabled");if(enabled&&document.activeElement!==enabled)enabled.value=st.enabled?"1":"0";
+  const templateName=document.getElementById("whatsappTemplateName");if(templateName&&document.activeElement!==templateName)templateName.value=st.templateName||"masnaek_new_request_ar";
+  const templateLanguage=document.getElementById("whatsappTemplateLanguage");if(templateLanguage&&document.activeElement!==templateLanguage)templateLanguage.value=st.templateLanguage||"ar";
+  const templateText=document.getElementById("whatsappTemplateText");if(templateText)templateText.value=st.templateText||"";
+  const counts=admin.counts||{};
+  const countsBox=document.getElementById("adminWhatsAppCounts");
+  if(countsBox)countsBox.innerHTML='<div class="stats"><div class="stat"><b>'+Number(admin.optInProviders||0)+'</b>مزود موافق ومعتمد</div><div class="stat"><b>'+Number(counts.waiting_config||0)+'</b>بانتظار الربط</div><div class="stat"><b>'+Number(counts.pending||0)+'</b>بانتظار الإرسال</div><div class="stat"><b>'+Number(counts.sent||0)+'</b>مرسل/مستلم</div><div class="stat"><b>'+Number(counts.failed||0)+'</b>فشل</div><div class="stat"><b>'+Number(counts.skipped||0)+'</b>متخطى</div></div>';
+  const box=document.getElementById("adminWhatsAppDeliveries");
+  const labels={waiting_config:"بانتظار الربط",pending:"بانتظار الإرسال",sending:"جارٍ الإرسال",sent:"أُرسل",delivered:"تم التسليم",read:"تمت القراءة",failed:"فشل",skipped:"تم التخطي"};
+  if(box)box.innerHTML=(admin.deliveries||[]).length?admin.deliveries.map(d=>'<div class="item"><b>'+esc(d.requestCode||d.requestId)+'</b> · '+esc(d.providerName)+' · '+esc(d.category)+' <span class="tag '+(["sent","delivered","read"].includes(d.status)?"done":"wait")+'">'+esc(labels[d.status]||d.status)+'</span><div class="muted">محاولات: '+Number(d.attempts||0)+(d.errorMessage?" · "+esc(d.errorMessage):"")+(d.nextRetryAt?" · إعادة محاولة: "+esc(d.nextRetryAt):"")+' · '+esc(d.createdAt||"")+'</div></div>').join(""):'<p class="muted">ما فيه محاولات إرسال واتساب للحين. أول طلب مناسب لمزود موافق يظهر هنا.</p>';
+}
+function renderEmail(){
+  const em=db.email||{};
+  const provider=db.providerAccount;
+  const status=document.getElementById("providerEmailStatus");
+  const toggle=document.getElementById("toggleEmailOptIn");
+  const input=document.getElementById("providerEmailInput");
+  if(input&&document.activeElement!==input)input.value=provider?(provider.email||""):"";
+  if(status){
+    if(!provider)status.textContent="سجّل أو فعّل حسابك كمزود، وبعدها اكتب بريدك ووافق على إشعارات الإيميل أو أوقفها.";
+    else if(provider.email_opt_in)status.textContent=em.configured?"إشعارات الإيميل مفعّلة لحسابك، وتوصلك عند دعوتك لطلب مناسب بدون رقم العميل قبل الاختيار.":"موافقتك على الإيميل مسجلة. الإرسال بانتظار ربط Resend والدومين المرسل الموثق، وإشعارات التطبيق شغالة الحين.";
+    else status.textContent="إشعارات الإيميل موقوفة لحسابك. اكتب بريدك وفعّلها إذا تبغى تنبيهاً عند دعوتك لطلب مناسب.";
+  }
+  if(toggle){toggle.textContent=provider&&provider.email_opt_in?"أوقف إشعارات الإيميل":"فعّل إشعارات الإيميل";toggle.disabled=!provider}
+  const admin=db.adminEmail;
+  const adminStatus=document.getElementById("adminEmailStatus");
+  if(!adminStatus)return;
+  if(!admin){adminStatus.textContent="سجّل دخولك كمالك حتى تشوف حالة ربط الإيميل وسجل الإرسال.";return}
+  const st=admin.settings||{};
+  adminStatus.innerHTML="<b>"+(st.status==="ready"?"مربوط وجاهز للإرسال":st.status==="disabled"?"موقوف من الإدارة":"بانتظار الربط")+"</b> — "+esc(st.note||"")+
+    "<br>Resend API key: "+(st.apiKeyConfigured?"موجود في أسرار Cloudflare":"غير موجود")+" · المرسل: "+(st.fromConfigured?esc(st.from):"غير مضبوط");
+  const enabled=document.getElementById("emailEnabled");if(enabled&&document.activeElement!==enabled)enabled.value=st.enabled?"1":"0";
+  const counts=admin.counts||{};
+  const countsBox=document.getElementById("adminEmailCounts");
+  if(countsBox)countsBox.innerHTML='<div class="stats"><div class="stat"><b>'+Number(admin.optInProviders||0)+'</b>مزود موافق ومعتمد</div><div class="stat"><b>'+Number(counts.waiting_config||0)+'</b>بانتظار الربط</div><div class="stat"><b>'+Number(counts.pending||0)+'</b>بانتظار الإرسال</div><div class="stat"><b>'+Number(counts.sent||0)+'</b>مرسل/مستلم</div><div class="stat"><b>'+Number(counts.failed||0)+'</b>فشل</div><div class="stat"><b>'+Number(counts.bounced||0)+'</b>ارتداد/شكوى</div><div class="stat"><b>'+Number(counts.skipped||0)+'</b>متخطى</div></div>';
+  const box=document.getElementById("adminEmailDeliveries");
+  const labels={waiting_config:"بانتظار الربط",pending:"بانتظار الإرسال",sending:"جارٍ الإرسال",sent:"أُرسل",delivered:"تم التسليم",opened:"تم الفتح",bounced:"ارتد",complained:"شكوى",failed:"فشل",skipped:"تم التخطي"};
+  if(box)box.innerHTML=(admin.deliveries||[]).length?admin.deliveries.map(d=>'<div class="item"><b>'+esc(d.requestCode||d.requestId)+'</b> · '+esc(d.providerName)+' · '+esc(d.category)+' <span class="tag '+(["sent","delivered","opened"].includes(d.status)?"done":"wait")+'">'+esc(labels[d.status]||d.status)+'</span><div class="muted">محاولات: '+Number(d.attempts||0)+(d.errorMessage?" · "+esc(d.errorMessage):"")+(d.nextRetryAt?" · إعادة محاولة: "+esc(d.nextRetryAt):"")+' · '+esc(d.createdAt||"")+'</div></div>').join(""):'<p class="muted">ما فيه محاولات إرسال إيميل للحين. أول طلب مناسب لمزود موافق وببريد مسجل يظهر هنا.</p>';
+}
 function renderAdminAdsMaintenance(){
   const providers=db.adminProviders||[];
   const adProvider=document.getElementById("adProvider");
@@ -1321,6 +1417,45 @@ document.getElementById("saveAd").addEventListener("click",async()=>{
       {method:id?"PATCH":"POST",body:JSON.stringify(body)});
     toast("انحفظ الإعلان بوسم واضح وبدون أولوية دعوة خفية");await refreshRemote();
   }catch(e){toast(e.message)}
+});
+document.getElementById("toggleWhatsAppOptIn").addEventListener("click",async()=>{
+  if(!db.providerAccount){toast("سجّل أو فعّل حسابك كمزود أولاً");return}
+  const optIn=!db.providerAccount.whatsapp_opt_in;
+  try{const data=await api("/api/providers/whatsapp-opt-in",{method:"POST",body:JSON.stringify({optIn})});
+    toast(optIn?(data.whatsapp&&data.whatsapp.configured?"فعّلنا إشعارات واتساب لحسابك":"سجلنا موافقتك على واتساب، والإرسال يبدأ بعد ربط Meta والقالب"):"أوقفنا إشعارات واتساب لحسابك");
+    await refreshRemote()}catch(e){toast(e.message)}
+});
+document.getElementById("saveWhatsAppSettings").addEventListener("click",async()=>{
+  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify({whatsappSettings:{
+    enabled:document.getElementById("whatsappEnabled").value==="1",
+    templateName:document.getElementById("whatsappTemplateName").value.trim(),
+    templateLanguage:document.getElementById("whatsappTemplateLanguage").value.trim()}})});
+    toast("انحفظت إعدادات واتساب");await refreshRemote()}catch(e){toast(e.message)}
+});
+document.getElementById("processWhatsApp").addEventListener("click",async()=>{
+  try{const data=await api("/api/admin/whatsapp/process",{method:"POST",body:JSON.stringify({resetFailed:true})});
+    const r=data.result||{};
+    toast(r.sent?("أرسلنا "+r.sent+" إشعار واتساب"):r.waitingConfig?("لسه بانتظار الربط: "+r.waitingConfig+" إشعار"):"ما فيه إشعارات واتساب جاهزة للإرسال");
+    await refreshRemote()}catch(e){toast(e.message)}
+});
+document.getElementById("toggleEmailOptIn").addEventListener("click",async()=>{
+  if(!db.providerAccount){toast("سجّل أو فعّل حسابك كمزود أولاً");return}
+  const optIn=!db.providerAccount.email_opt_in;
+  const email=document.getElementById("providerEmailInput").value.trim();
+  if(optIn&&!email){toast("اكتب بريدك الإلكتروني أولاً");return}
+  try{const data=await api("/api/providers/email-opt-in",{method:"POST",body:JSON.stringify({optIn,email})});
+    toast(optIn?(data.emailSettings&&data.emailSettings.configured?"فعّلنا إشعارات الإيميل لحسابك":"سجلنا موافقتك على الإيميل، والإرسال يبدأ بعد ربط Resend والدومين"):"أوقفنا إشعارات الإيميل لحسابك");
+    await refreshRemote()}catch(e){toast(e.message)}
+});
+document.getElementById("saveEmailSettings").addEventListener("click",async()=>{
+  try{await api("/api/admin/settings",{method:"PUT",body:JSON.stringify({emailSettings:{enabled:document.getElementById("emailEnabled").value==="1"}})});
+    toast("انحفظت إعدادات الإيميل");await refreshRemote()}catch(e){toast(e.message)}
+});
+document.getElementById("processEmail").addEventListener("click",async()=>{
+  try{const data=await api("/api/admin/email/process",{method:"POST",body:JSON.stringify({resetFailed:true})});
+    const r=data.result||{};
+    toast(r.sent?("أرسلنا "+r.sent+" إشعار إيميل"):r.waitingConfig?("لسه بانتظار الربط: "+r.waitingConfig+" إشعار"):"ما فيه إشعارات إيميل جاهزة للإرسال");
+    await refreshRemote()}catch(e){toast(e.message)}
 });
 document.getElementById("saveMaintenanceSettings").addEventListener("click",async()=>{
   try{
@@ -1429,7 +1564,7 @@ document.getElementById("claimProvider").addEventListener("click",async()=>{
   const phone=document.getElementById("claimPhone").value.trim();
   if(!validSaudiPhone(phone)){toast("اكتب رقم جوال سعودي صحيح يبدأ بـ05");return}
   try{
-    const data=await api("/api/providers/claim",{method:"POST",body:JSON.stringify({phone,category:document.getElementById("claimCat").value,code:document.getElementById("claimCode").value.trim()})});
+    const data=await api("/api/providers/claim",{method:"POST",body:JSON.stringify({phone,category:document.getElementById("claimCat").value,code:document.getElementById("claimCode").value.trim(),whatsappOptIn:document.getElementById("claimWhatsAppOptIn").checked,email:document.getElementById("claimEmail").value.trim(),emailOptIn:document.getElementById("claimEmailOptIn").checked})});
     providerToken=data.token;localStorage.setItem("masnaek-provider-token",providerToken);
     document.getElementById("claimCode").value="";toast("فعّلنا حسابك كمزود");await refreshRemote();
   }catch(e){toast(e.message)}

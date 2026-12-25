@@ -23,6 +23,8 @@ sqlite.exec(readFileSync(new URL("../migrations/0004_admin_roles_permissions.sql
 sqlite.exec(readFileSync(new URL("../migrations/0005_rate_limits_indexes.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0006_provider_activation_integrity.sql", import.meta.url), "utf8"));
 sqlite.exec(readFileSync(new URL("../migrations/0007_ads_maintenance.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0008_whatsapp_notifications.sql", import.meta.url), "utf8"));
+sqlite.exec(readFileSync(new URL("../migrations/0009_email_notifications.sql", import.meta.url), "utf8"));
 
 class Statement {
   constructor(sql) { this.sql = sql; this.values = []; }
@@ -459,6 +461,141 @@ assert.ok(r.data.backup.tables.invoices.length >= 1);
   assert.ok(r.data.metrics.avg_minutes_first_quote >= 0);
   assert.ok(r.data.metrics.parts_margin_amount >= 110);
   assert.equal(r.data.maintenanceSettings.paymentMode, "provider_direct");
+}
+
+
+// واتساب تلقائي: موافقة صريحة، انتظار ربط، إرسال قالب دون رقم العميل، فشل وإعادة، وإيقاف
+{
+  r = await call("/health");
+  assert.equal(r.data.whatsapp.status, "waiting_config");
+  assert.equal(r.data.whatsapp.configured, false);
+  r = await call("/api/bootstrap", { headers: { "x-provider-token": providerToken } });
+  assert.equal(r.data.provider.whatsapp_opt_in, 0);
+  assert.equal(r.data.whatsapp.status, "waiting_config");
+  r = await call("/api/providers/whatsapp-opt-in", { method: "POST", headers: { "x-provider-token": providerToken },
+    body: JSON.stringify({ optIn: true }) });
+  assert.equal(r.status, 200); assert.equal(r.data.whatsappOptIn, true);
+  r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ type: "تصنيع", category: "حديد", description: "بوابة حديد", district: "الياسمين" }) });
+  assert.equal(r.status, 201); assert.equal(r.data.request.whatsapp.queued, 1);
+  assert.equal(r.data.request.whatsapp.waitingConfig, 1); assert.equal(r.data.request.whatsapp.sent, 0);
+  const waiting = sqlite.prepare("SELECT * FROM whatsapp_deliveries WHERE request_id=?").get(r.data.request.id);
+  assert.equal(waiting.status, "waiting_config"); assert.equal(waiting.attempts, 0);
+  assert.equal(JSON.stringify(waiting).includes("0502222222"), false);
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
+  assert.equal(r.data.whatsapp.settings.status, "waiting_config");
+  assert.equal(r.data.whatsapp.counts.waiting_config, 1);
+  assert.equal(r.data.whatsapp.optInProviders, 1);
+  assert.equal(JSON.stringify(r.data.whatsapp).includes("0502222222"), false);
+
+  // ربط وهمي في الاختبار فقط: قالب رسمي، والمستلم مزود موافق، ولا رقم عميل في الحمولة
+  env.WHATSAPP_ACCESS_TOKEN = "test-whatsapp-token";
+  env.WHATSAPP_PHONE_NUMBER_ID = "123456789";
+  env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = "verify-test";
+  const originalFetch = globalThis.fetch;
+  let sentPayload = null;
+  globalThis.fetch = async (url, options) => {
+    assert.match(String(url), /graph\.facebook\.com\/v23\.0\/123456789\/messages/);
+    assert.equal(options.headers.authorization, "Bearer test-whatsapp-token");
+    sentPayload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ messages: [{ id: "wamid.test123" }] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    r = await call("/api/admin/whatsapp/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+    assert.equal(r.status, 200); assert.equal(r.data.result.sent, 1);
+    assert.equal(sentPayload.to, "966501111111");
+    assert.equal(sentPayload.type, "template");
+    assert.equal(sentPayload.template.name, "masnaek_new_request_ar");
+    assert.equal(JSON.stringify(sentPayload).includes("0502222222"), false);
+    assert.equal(JSON.stringify(sentPayload).includes("عميل اختبار"), false);
+    assert.equal(sqlite.prepare("SELECT status FROM whatsapp_deliveries WHERE id=?").get(waiting.id).status, "sent");
+    // لا تكرار عند إعادة المعالجة
+    r = await call("/api/admin/whatsapp/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+    assert.equal(r.data.result.sent, 0);
+  } finally { globalThis.fetch = originalFetch; }
+
+  // فشل مؤقت يسجل محاولة وموعد إعادة، ثم نجاح بعد تصفير إعادة المحاولة من الإدارة
+  r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ type: "صيانة", category: "حديد", description: "مفصلة باب", district: "النرجس" }) });
+  assert.equal(r.status, 201);
+  // إنشاء الطلب حاول الإرسال الحقيقي في بيئة الاختبار وفشل الشبكة أو نجح؟ لا نعتمد عليه: نعيد الحالة لفشل مضبوط.
+  const failedId = sqlite.prepare("SELECT id FROM whatsapp_deliveries WHERE request_id=?").get(r.data.request.id).id;
+  sqlite.prepare("UPDATE whatsapp_deliveries SET status='failed',attempts=1,error_code='130429',error_message='rate limit',next_retry_at=datetime('now','+5 minutes') WHERE id=?").run(failedId);
+  r = await call("/api/admin/whatsapp/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+  assert.equal(r.data.result.sent, 0); // موعد الإعادة ما جاء
+  globalThis.fetch = async () => new Response(JSON.stringify({ messages: [{ id: "wamid.retry456" }] }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    r = await call("/api/admin/whatsapp/process", { method: "POST", headers: { "x-admin-session": adminSession },
+      body: JSON.stringify({ resetFailed: true }) });
+    assert.equal(r.data.result.sent, 1);
+    assert.equal(sqlite.prepare("SELECT status FROM whatsapp_deliveries WHERE id=?").get(failedId).status, "sent");
+  } finally { globalThis.fetch = originalFetch; }
+
+  // Webhook: تحقق، حالة تسليم، وإيقاف بالرد
+  let webhook = await worker.fetch(new Request("https://api.example/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=verify-test&hub.challenge=abc123"), env);
+  assert.equal(webhook.status, 200); assert.equal(await webhook.text(), "abc123");
+  webhook = await worker.fetch(new Request("https://api.example/api/whatsapp/webhook", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ entry: [{ changes: [{ value: {
+      statuses: [{ id: "wamid.retry456", status: "delivered" }],
+      messages: [{ from: "966501111111", text: { body: "إيقاف" } }],
+    } }] }] }),
+  }), env);
+  assert.equal(webhook.status, 200);
+  assert.equal(sqlite.prepare("SELECT status FROM whatsapp_deliveries WHERE id=?").get(failedId).status, "delivered");
+  assert.equal(sqlite.prepare("SELECT whatsapp_opt_in FROM providers WHERE id=?").get(provider.id).whatsapp_opt_in, 0);
+  delete env.WHATSAPP_ACCESS_TOKEN; delete env.WHATSAPP_PHONE_NUMBER_ID; delete env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
+}
+
+
+// إيميل تلقائي: بريد وموافقة، انتظار ربط، إرسال Resend دون رقم العميل، إعادة، وإيقاف
+{
+  r = await call("/health");
+  assert.equal(r.data.email.status, "waiting_config");
+  r = await call("/api/providers/email-opt-in", { method: "POST", headers: { "x-provider-token": providerToken },
+    body: JSON.stringify({ optIn: true, email: "provider@example.com" }) });
+  assert.equal(r.status, 200); assert.equal(r.data.emailOptIn, true);
+  r = await call("/api/requests", { method: "POST", headers: { authorization: `Bearer ${customerToken}` },
+    body: JSON.stringify({ type: "توريد", category: "حديد", description: "زوايا حديد", district: "حطين" }) });
+  assert.equal(r.status, 201); assert.equal(r.data.request.email.queued, 1);
+  assert.equal(r.data.request.email.waitingConfig, 1); assert.equal(r.data.request.email.sent, 0);
+  const waiting = sqlite.prepare("SELECT * FROM email_deliveries WHERE request_id=?").get(r.data.request.id);
+  assert.equal(waiting.status, "waiting_config");
+  assert.equal(JSON.stringify(waiting).includes("0502222222"), false);
+  r = await call("/api/admin/overview", { headers: { "x-admin-session": adminSession } });
+  assert.equal(r.data.email.settings.status, "waiting_config");
+  assert.equal(r.data.email.optInProviders, 1);
+  assert.equal(JSON.stringify(r.data.email).includes("0502222222"), false);
+
+  env.RESEND_API_KEY = "test-resend-key";
+  env.EMAIL_FROM = "مصنعك بلس <notify@example.com>";
+  const originalFetch = globalThis.fetch;
+  let sentPayload = null;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), "https://api.resend.com/emails");
+    assert.equal(options.headers.authorization, "Bearer test-resend-key");
+    sentPayload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ id: "email_test123" }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    r = await call("/api/admin/email/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+    assert.equal(r.status, 200); assert.equal(r.data.result.sent, 1);
+    assert.deepEqual(sentPayload.to, ["provider@example.com"]);
+    assert.match(sentPayload.subject, /طلب جديد في مصنعك بلس/);
+    assert.equal(JSON.stringify(sentPayload).includes("0502222222"), false);
+    assert.equal(JSON.stringify(sentPayload).includes("عميل اختبار"), false);
+    assert.match(sentPayload.text, /بيانات العميل ورقمه ما تظهر/);
+    assert.equal(sqlite.prepare("SELECT status FROM email_deliveries WHERE id=?").get(waiting.id).status, "sent");
+    r = await call("/api/admin/email/process", { method: "POST", headers: { "x-admin-session": adminSession }, body: "{}" });
+    assert.equal(r.data.result.sent, 0);
+  } finally { globalThis.fetch = originalFetch; }
+
+  // إيقاف من رابط الإيميل الموقّع
+  const unsubscribePath = sentPayload.text.match(/\/api\/email\/unsubscribe\?[^\s]+/)[0];
+  let unsub = await worker.fetch(new Request("https://api.example" + unsubscribePath), env);
+  assert.equal(unsub.status, 200);
+  assert.equal(sqlite.prepare("SELECT email_opt_in FROM providers WHERE id=?").get(provider.id).email_opt_in, 0);
+  delete env.RESEND_API_KEY; delete env.EMAIL_FROM;
 }
 
 r = await call("/api/admin/settings", { method: "PUT", headers: { "x-admin-session": adminSession }, body: JSON.stringify({ maxProviders: 12 }) });

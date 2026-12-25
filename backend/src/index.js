@@ -93,7 +93,7 @@ async function providerAuth(request, env) {
   }
   let row;
   try {
-    row = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status,account_activated,created_at
+    row = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,cr_number,portfolio_url,service_areas,verification_status,account_activated,whatsapp_opt_in,whatsapp_opted_at,whatsapp_opt_out_at,email,email_opt_in,email_opted_at,email_opt_out_at,created_at
       FROM providers WHERE token_hash=?`).bind(await sha256(token)).first();
   } catch {
     row = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo FROM providers WHERE token_hash=?").bind(await sha256(token)).first();
@@ -372,6 +372,472 @@ async function logEvent(env, eventType, entityType = "", entityId = "", details 
     await env.DB.prepare("INSERT INTO app_events(id,event_type,entity_type,entity_id,details) VALUES (?,?,?,?,?)")
       .bind(crypto.randomUUID(), eventType, entityType, entityId, clean(details, 500)).run();
   } catch { /* قبل migration 0003 */ }
+}
+
+const WHATSAPP_TEMPLATE_TEXT = "السلام عليكم، وصلك طلب جديد في مصنعك بلس. رقم الطلب {{1}}، النوع والتخصص {{2}}، الحي {{3}}. افتح التطبيق وسعّر من هنا: {{4}} بيانات العميل ما تظهر إلا بعد اختيار عرضك. لإيقاف إشعارات واتساب رد بكلمة إيقاف.";
+let whatsappSchemaReady = false;
+async function ensureWhatsAppSchema(env) {
+  if (whatsappSchemaReady) return;
+  const alters = [
+    "ALTER TABLE providers ADD COLUMN whatsapp_opt_in INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE providers ADD COLUMN whatsapp_opted_at TEXT",
+    "ALTER TABLE providers ADD COLUMN whatsapp_opt_out_at TEXT",
+  ];
+  for (const sql of alters) { try { await env.DB.prepare(sql).run(); } catch { /* موجودة من migration 0008 */ } }
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS whatsapp_deliveries (
+    id TEXT PRIMARY KEY,
+    request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+    provider_id TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+    event_type TEXT NOT NULL DEFAULT 'new_request',
+    status TEXT NOT NULL DEFAULT 'waiting_config',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    template_name TEXT NOT NULL DEFAULT '',
+    template_language TEXT NOT NULL DEFAULT 'ar',
+    provider_message_id TEXT,
+    error_code TEXT NOT NULL DEFAULT '',
+    error_message TEXT NOT NULL DEFAULT '',
+    next_retry_at TEXT,
+    sent_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(request_id, provider_id, event_type)
+  )`).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_whatsapp_deliveries_status_retry ON whatsapp_deliveries(status,next_retry_at,created_at)").run();
+  whatsappSchemaReady = true;
+}
+async function whatsappSettings(env) {
+  const [enabled, templateName, templateLanguage] = await Promise.all([
+    settingValue(env, "whatsapp_enabled", "1"),
+    settingValue(env, "whatsapp_template_name", "masnaek_new_request_ar"),
+    settingValue(env, "whatsapp_template_language", "ar"),
+  ]);
+  const accessTokenConfigured = !!clean(env.WHATSAPP_ACCESS_TOKEN || "", 500);
+  const phoneNumberIdConfigured = !!clean(env.WHATSAPP_PHONE_NUMBER_ID || "", 100);
+  const webhookVerifyConfigured = !!clean(env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || "", 200);
+  const appSecretConfigured = !!clean(env.WHATSAPP_APP_SECRET || "", 300);
+  const configured = accessTokenConfigured && phoneNumberIdConfigured && !!clean(templateName, 100);
+  return {
+    enabled: enabled !== "0",
+    configured,
+    status: enabled === "0" ? "disabled" : configured ? "ready" : "waiting_config",
+    templateName: clean(templateName, 100),
+    templateLanguage: clean(templateLanguage, 20) || "ar",
+    templateText: WHATSAPP_TEMPLATE_TEXT,
+    accessTokenConfigured,
+    phoneNumberIdConfigured,
+    webhookVerifyConfigured,
+    appSecretConfigured,
+    appUrl: clean(env.WHATSAPP_APP_URL || "https://korea198660-netizen.github.io/masnaek-plus-app/", 300),
+    note: configured
+      ? "واتساب التلقائي مربوط من أسرار Cloudflare. الإرسال للمزودين الموافقين بس، وبدون رقم العميل قبل الاختيار."
+      : "بانتظار الربط: يحتاج Meta Business ورقم واتساب رسمي وقالب معتمد، ثم أسرار Cloudflare. إشعارات التطبيق وزر واتساب اليدوي شغالين كبديل.",
+  };
+}
+function whatsappRecipient(phone) {
+  const normalized = normalizeSaudiPhone(phone);
+  return normalized ? "966" + normalized.slice(1) : "";
+}
+async function queueWhatsAppForInvited(env, requestRow, providerIds) {
+  const summary = { queued: 0, waitingConfig: 0, skippedNoOptIn: 0, sent: 0, failed: 0 };
+  if (!providerIds?.length) return summary;
+  try {
+    await ensureWhatsAppSchema(env);
+    const settings = await whatsappSettings(env);
+    for (const providerId of providerIds.slice(0, 12)) {
+      const provider = await env.DB.prepare("SELECT id,phone,whatsapp_opt_in FROM providers WHERE id=?").bind(providerId).first();
+      if (!provider?.whatsapp_opt_in) { summary.skippedNoOptIn++; continue; }
+      const status = !settings.enabled ? "skipped" : settings.configured ? "pending" : "waiting_config";
+      const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO whatsapp_deliveries
+        (id,request_id,provider_id,event_type,status,template_name,template_language,error_message)
+        VALUES (?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), requestRow.id, providerId, "new_request", status,
+          settings.templateName, settings.templateLanguage,
+          status === "waiting_config" ? "بانتظار ربط Meta Business والرقم والقالب المعتمد" : status === "skipped" ? "واتساب التلقائي موقوف من الإدارة" : "").run();
+      if (inserted.meta?.changes) {
+        summary.queued++;
+        if (status === "waiting_config") summary.waitingConfig++;
+      }
+    }
+    if (settings.enabled && settings.configured) {
+      const processed = await processWhatsAppDeliveries(env, 12);
+      summary.sent = processed.sent; summary.failed = processed.failed;
+    }
+  } catch (e) {
+    await logEvent(env, "whatsapp_queue_error", "request", requestRow.id, clean(e?.message || "queue error", 300));
+  }
+  return summary;
+}
+async function sendWhatsAppTemplate(env, settings, delivery) {
+  const to = whatsappRecipient(delivery.provider_phone);
+  if (!to) throw Object.assign(new Error("رقم جوال المزود مو صالح لواتساب"), { code: "invalid_phone", permanent: true });
+  const version = clean(env.WHATSAPP_GRAPH_VERSION || "v23.0", 20);
+  const response = await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(clean(env.WHATSAPP_PHONE_NUMBER_ID, 100))}/messages`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "template",
+      template: {
+        name: settings.templateName,
+        language: { code: settings.templateLanguage },
+        components: [{
+          type: "body",
+          parameters: [
+            { type: "text", text: clean(delivery.code, 40) },
+            { type: "text", text: clean(`${delivery.request_type} ${delivery.category}`, 80) },
+            { type: "text", text: clean(delivery.district || "الرياض", 80) },
+            { type: "text", text: settings.appUrl },
+          ],
+        }],
+      },
+    }),
+  });
+  let data = {};
+  try { data = await response.json(); } catch { data = {}; }
+  if (!response.ok) {
+    const metaError = data?.error || {};
+    const error = new Error(clean(metaError.message || `WhatsApp HTTP ${response.status}`, 300));
+    error.code = String(metaError.code || response.status);
+    error.permanent = [400, 401, 403].includes(response.status) && ![130429, 131056, 133016].includes(Number(metaError.code));
+    throw error;
+  }
+  return clean(data?.messages?.[0]?.id || "", 200);
+}
+async function processWhatsAppDeliveries(env, limit = 25) {
+  await ensureWhatsAppSchema(env);
+  const settings = await whatsappSettings(env);
+  const result = { processed: 0, sent: 0, failed: 0, waitingConfig: 0, skipped: 0 };
+  if (!settings.enabled) {
+    const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM whatsapp_deliveries WHERE status IN ('waiting_config','pending','failed')").first();
+    result.skipped = Number(waiting?.n || 0);
+    return result;
+  }
+  if (!settings.configured) {
+    await env.DB.prepare(`UPDATE whatsapp_deliveries SET status='waiting_config',
+      error_message='بانتظار ربط Meta Business والرقم والقالب المعتمد',updated_at=datetime('now')
+      WHERE status IN ('pending','failed')`).run();
+    const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM whatsapp_deliveries WHERE status='waiting_config'").first();
+    result.waitingConfig = Number(waiting?.n || 0);
+    return result;
+  }
+  const rows = await env.DB.prepare(`SELECT d.*,p.phone AS provider_phone,p.whatsapp_opt_in,
+      r.code,r.request_type,r.category,r.district,r.status AS request_status,r.chosen_quote_id
+    FROM whatsapp_deliveries d
+    JOIN providers p ON p.id=d.provider_id
+    JOIN requests r ON r.id=d.request_id
+    WHERE d.status IN ('waiting_config','pending','failed')
+      AND d.attempts<3
+      AND (d.next_retry_at IS NULL OR d.next_retry_at<=datetime('now'))
+    ORDER BY d.created_at ASC LIMIT ?`).bind(Math.min(50, Math.max(1, limit))).all();
+  for (const delivery of rows.results || []) {
+    if (!delivery.whatsapp_opt_in || delivery.request_status !== "بانتظار العروض" || delivery.chosen_quote_id) {
+      await env.DB.prepare(`UPDATE whatsapp_deliveries SET status='skipped',error_message=?,updated_at=datetime('now') WHERE id=?`)
+        .bind(!delivery.whatsapp_opt_in ? "المزود أوقف إشعارات واتساب" : "الطلب ما عاد بانتظار العروض", delivery.id).run();
+      result.skipped++;
+      continue;
+    }
+    const claim = await env.DB.prepare(`UPDATE whatsapp_deliveries
+      SET status='sending',attempts=attempts+1,template_name=?,template_language=?,updated_at=datetime('now')
+      WHERE id=? AND status IN ('waiting_config','pending','failed')`)
+      .bind(settings.templateName, settings.templateLanguage, delivery.id).run();
+    if (!claim.meta?.changes) continue;
+    result.processed++;
+    try {
+      const messageId = await sendWhatsAppTemplate(env, settings, delivery);
+      await env.DB.prepare(`UPDATE whatsapp_deliveries SET status='sent',provider_message_id=?,
+        error_code='',error_message='',next_retry_at=NULL,sent_at=datetime('now'),updated_at=datetime('now') WHERE id=?`)
+        .bind(messageId || null, delivery.id).run();
+      result.sent++;
+    } catch (e) {
+      const attempts = Number(delivery.attempts || 0) + 1;
+      const retryMinutes = attempts >= 3 || e.permanent ? null : attempts === 1 ? 5 : 30;
+      await env.DB.prepare(`UPDATE whatsapp_deliveries SET status='failed',error_code=?,error_message=?,
+        next_retry_at=CASE WHEN ? IS NULL THEN NULL ELSE datetime('now','+' || ? || ' minutes') END,
+        updated_at=datetime('now') WHERE id=?`)
+        .bind(clean(e.code || "send_failed", 40), clean(e.message || "فشل إرسال واتساب", 300),
+          retryMinutes, retryMinutes, delivery.id).run();
+      result.failed++;
+    }
+  }
+  return result;
+}
+function publicWhatsAppDelivery(d) {
+  return { id: d.id, requestId: d.request_id, requestCode: d.request_code || "", providerId: d.provider_id,
+    providerName: d.provider_name || "", category: d.category || "", status: d.status, attempts: d.attempts,
+    templateName: d.template_name, templateLanguage: d.template_language,
+    providerMessageId: d.provider_message_id || "", errorCode: d.error_code || "",
+    errorMessage: d.error_message || "", nextRetryAt: d.next_retry_at, sentAt: d.sent_at,
+    createdAt: d.created_at, updatedAt: d.updated_at };
+}
+async function whatsappAdminData(env) {
+  await ensureWhatsAppSchema(env);
+  const [settings, counts, deliveries, optIn] = await Promise.all([
+    whatsappSettings(env),
+    env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM whatsapp_deliveries WHERE status='waiting_config') AS waiting_config,
+      (SELECT COUNT(*) FROM whatsapp_deliveries WHERE status='pending') AS pending,
+      (SELECT COUNT(*) FROM whatsapp_deliveries WHERE status IN ('sent','delivered','read')) AS sent,
+      (SELECT COUNT(*) FROM whatsapp_deliveries WHERE status='failed') AS failed,
+      (SELECT COUNT(*) FROM whatsapp_deliveries WHERE status='skipped') AS skipped`).first(),
+    env.DB.prepare(`SELECT d.*,r.code AS request_code,r.category,p.name AS provider_name
+      FROM whatsapp_deliveries d JOIN requests r ON r.id=d.request_id JOIN providers p ON p.id=d.provider_id
+      ORDER BY d.created_at DESC LIMIT 100`).all(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM providers WHERE whatsapp_opt_in=1 AND approved=1 AND is_demo=0").first(),
+  ]);
+  return { settings, counts, optInProviders: Number(optIn?.n || 0),
+    deliveries: (deliveries.results || []).map(publicWhatsAppDelivery) };
+}
+async function verifyWhatsAppSignature(env, request, rawBody) {
+  const secret = clean(env.WHATSAPP_APP_SECRET || "", 300);
+  if (!secret) return true;
+  const signature = request.headers.get("x-hub-signature-256") || "";
+  if (!signature.startsWith("sha256=")) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody));
+  const expected = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return timingSafeEqual(signature.slice(7), expected);
+}
+
+let emailSchemaReady = false;
+async function ensureEmailSchema(env) {
+  if (emailSchemaReady) return;
+  const alters = [
+    "ALTER TABLE providers ADD COLUMN email TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE providers ADD COLUMN email_opt_in INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE providers ADD COLUMN email_opted_at TEXT",
+    "ALTER TABLE providers ADD COLUMN email_opt_out_at TEXT",
+  ];
+  for (const sql of alters) { try { await env.DB.prepare(sql).run(); } catch { /* موجودة من migration 0009 */ } }
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_deliveries (
+    id TEXT PRIMARY KEY,
+    request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+    provider_id TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+    event_type TEXT NOT NULL DEFAULT 'new_request',
+    status TEXT NOT NULL DEFAULT 'waiting_config',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    provider_message_id TEXT,
+    error_code TEXT NOT NULL DEFAULT '',
+    error_message TEXT NOT NULL DEFAULT '',
+    next_retry_at TEXT,
+    sent_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(request_id, provider_id, event_type)
+  )`).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_email_deliveries_status_retry ON email_deliveries(status,next_retry_at,created_at)").run();
+  emailSchemaReady = true;
+}
+function validEmail(value) {
+  const email = clean(value, 254).toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : "";
+}
+async function emailSettings(env) {
+  const enabled = await settingValue(env, "email_notifications_enabled", "1");
+  const apiKeyConfigured = !!clean(env.RESEND_API_KEY || "", 300);
+  const fromConfigured = !!clean(env.EMAIL_FROM || "", 254);
+  const configured = apiKeyConfigured && fromConfigured;
+  return {
+    enabled: enabled !== "0",
+    configured,
+    status: enabled === "0" ? "disabled" : configured ? "ready" : "waiting_config",
+    provider: "Resend",
+    apiKeyConfigured,
+    fromConfigured,
+    from: fromConfigured ? clean(env.EMAIL_FROM, 254) : "",
+    replyToConfigured: !!clean(env.EMAIL_REPLY_TO || "", 254),
+    appUrl: clean(env.WHATSAPP_APP_URL || "https://korea198660-netizen.github.io/masnaek-plus-app/", 300),
+    note: configured
+      ? "إشعارات الإيميل مربوطة عبر Resend من أسرار Cloudflare. الإرسال للمزودين الموافقين وببريد مسجل بس، وبدون رقم العميل قبل الاختيار."
+      : "بانتظار الربط: يحتاج حساب Resend ودومين مرسل موثق، ثم سر RESEND_API_KEY ومتغير EMAIL_FROM في Cloudflare. إشعارات التطبيق وواتساب اليدوي شغالين كبديل.",
+  };
+}
+async function emailUnsubscribeSignature(env, providerId) {
+  const secret = clean(env.EMAIL_UNSUBSCRIBE_SECRET || env.ADMIN_TOKEN || "", 500);
+  if (!secret) return "";
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("email-unsubscribe:" + providerId));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function queueEmailForInvited(env, requestRow, providerIds) {
+  const summary = { queued: 0, waitingConfig: 0, skippedNoOptIn: 0, sent: 0, failed: 0 };
+  if (!providerIds?.length) return summary;
+  try {
+    await ensureEmailSchema(env);
+    const settings = await emailSettings(env);
+    for (const providerId of providerIds.slice(0, 12)) {
+      const provider = await env.DB.prepare("SELECT id,email,email_opt_in FROM providers WHERE id=?").bind(providerId).first();
+      if (!provider?.email_opt_in || !validEmail(provider.email)) { summary.skippedNoOptIn++; continue; }
+      const status = !settings.enabled ? "skipped" : settings.configured ? "pending" : "waiting_config";
+      const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO email_deliveries
+        (id,request_id,provider_id,event_type,status,error_message) VALUES (?,?,?,?,?,?)`)
+        .bind(crypto.randomUUID(), requestRow.id, providerId, "new_request", status,
+          status === "waiting_config" ? "بانتظار ربط Resend والدومين المرسل الموثق" : status === "skipped" ? "إشعارات الإيميل موقوفة من الإدارة" : "").run();
+      if (inserted.meta?.changes) {
+        summary.queued++;
+        if (status === "waiting_config") summary.waitingConfig++;
+      }
+    }
+    if (settings.enabled && settings.configured) {
+      const processed = await processEmailDeliveries(env, 12);
+      summary.sent = processed.sent; summary.failed = processed.failed;
+    }
+  } catch (e) {
+    await logEvent(env, "email_queue_error", "request", requestRow.id, clean(e?.message || "queue error", 300));
+  }
+  return summary;
+}
+function escapeEmailHtml(value) {
+  return clean(value, 500).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+async function sendProviderEmail(env, settings, delivery) {
+  const to = validEmail(delivery.provider_email);
+  if (!to) throw Object.assign(new Error("بريد المزود مو صالح"), { code: "invalid_email", permanent: true });
+  const apiBase = clean(env.MASNAEK_API_BASE || "https://masnaek-plus-api.korea198660.workers.dev", 300).replace(/\/$/, "");
+  const signature = await emailUnsubscribeSignature(env, delivery.provider_id);
+  const unsubscribeUrl = signature ? `${apiBase}/api/email/unsubscribe?provider=${encodeURIComponent(delivery.provider_id)}&sig=${signature}` : settings.appUrl;
+  const subject = `طلب جديد في مصنعك بلس — ${clean(delivery.code, 40)}`;
+  const text = [
+    "السلام عليكم،",
+    "",
+    "وصلك طلب جديد مناسب لتخصصك في مصنعك بلس.",
+    `رقم الطلب: ${clean(delivery.code, 40)}`,
+    `النوع والتخصص: ${clean(delivery.request_type, 40)} ${clean(delivery.category, 40)}`,
+    `الحي: ${clean(delivery.district || "الرياض", 80)}`,
+    "",
+    `افتح التطبيق وسعّر من هنا: ${settings.appUrl}`,
+    "",
+    "بيانات العميل ورقمه ما تظهر إلا بعد ما يختار عرضك.",
+    `لإيقاف إشعارات الإيميل: ${unsubscribeUrl}`,
+    "",
+    "مصنعك بلس",
+  ].join("\n");
+  const html = `<div dir="rtl" lang="ar" style="font-family:Arial,sans-serif;line-height:1.8;color:#17231d">
+    <h2>وصلك طلب جديد في مصنعك بلس</h2>
+    <p>السلام عليكم، وصلك طلب جديد مناسب لتخصصك.</p>
+    <p><b>رقم الطلب:</b> ${escapeEmailHtml(delivery.code)}<br>
+    <b>النوع والتخصص:</b> ${escapeEmailHtml(delivery.request_type)} ${escapeEmailHtml(delivery.category)}<br>
+    <b>الحي:</b> ${escapeEmailHtml(delivery.district || "الرياض")}</p>
+    <p><a href="${escapeEmailHtml(settings.appUrl)}" style="display:inline-block;background:#14532d;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none">افتح التطبيق وسعّر الحين</a></p>
+    <p>بيانات العميل ورقمه ما تظهر إلا بعد ما يختار عرضك.</p>
+    <p style="color:#667"><a href="${escapeEmailHtml(unsubscribeUrl)}">إيقاف إشعارات الإيميل</a></p>
+  </div>`;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "content-type": "application/json",
+      "user-agent": "masnaek-plus-worker/1.0",
+      "idempotency-key": `masnaek-new-request-${delivery.id}`,
+    },
+    body: JSON.stringify({
+      from: settings.from,
+      to: [to],
+      subject,
+      text,
+      html,
+      ...(validEmail(env.EMAIL_REPLY_TO || "") ? { reply_to: validEmail(env.EMAIL_REPLY_TO) } : {}),
+      headers: { "List-Unsubscribe": `<${unsubscribeUrl}>` },
+      tags: [{ name: "event", value: "new_request" }, { name: "platform", value: "masnaek_plus" }],
+    }),
+  });
+  let data = {};
+  try { data = await response.json(); } catch { data = {}; }
+  if (!response.ok) {
+    const error = new Error(clean(data?.message || data?.error?.message || `Resend HTTP ${response.status}`, 300));
+    error.code = clean(data?.name || data?.error?.name || String(response.status), 60);
+    error.permanent = [400, 401, 403, 404, 422].includes(response.status);
+    throw error;
+  }
+  return clean(data?.id || "", 200);
+}
+async function processEmailDeliveries(env, limit = 25) {
+  await ensureEmailSchema(env);
+  const settings = await emailSettings(env);
+  const result = { processed: 0, sent: 0, failed: 0, waitingConfig: 0, skipped: 0 };
+  if (!settings.enabled) {
+    const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_deliveries WHERE status IN ('waiting_config','pending','failed')").first();
+    result.skipped = Number(waiting?.n || 0);
+    return result;
+  }
+  if (!settings.configured) {
+    await env.DB.prepare(`UPDATE email_deliveries SET status='waiting_config',
+      error_message='بانتظار ربط Resend والدومين المرسل الموثق',updated_at=datetime('now')
+      WHERE status IN ('pending','failed')`).run();
+    const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_deliveries WHERE status='waiting_config'").first();
+    result.waitingConfig = Number(waiting?.n || 0);
+    return result;
+  }
+  const rows = await env.DB.prepare(`SELECT d.*,p.email AS provider_email,p.email_opt_in,
+      r.code,r.request_type,r.category,r.district,r.status AS request_status,r.chosen_quote_id
+    FROM email_deliveries d
+    JOIN providers p ON p.id=d.provider_id
+    JOIN requests r ON r.id=d.request_id
+    WHERE d.status IN ('waiting_config','pending','failed')
+      AND d.attempts<3
+      AND (d.next_retry_at IS NULL OR d.next_retry_at<=datetime('now'))
+    ORDER BY d.created_at ASC LIMIT ?`).bind(Math.min(50, Math.max(1, limit))).all();
+  for (const delivery of rows.results || []) {
+    if (!delivery.email_opt_in || !validEmail(delivery.provider_email) || delivery.request_status !== "بانتظار العروض" || delivery.chosen_quote_id) {
+      await env.DB.prepare(`UPDATE email_deliveries SET status='skipped',error_message=?,updated_at=datetime('now') WHERE id=?`)
+        .bind(!delivery.email_opt_in ? "المزود أوقف إشعارات الإيميل" : !validEmail(delivery.provider_email) ? "بريد المزود غير مسجل أو غير صالح" : "الطلب ما عاد بانتظار العروض", delivery.id).run();
+      result.skipped++;
+      continue;
+    }
+    const claim = await env.DB.prepare(`UPDATE email_deliveries
+      SET status='sending',attempts=attempts+1,updated_at=datetime('now')
+      WHERE id=? AND status IN ('waiting_config','pending','failed')`).bind(delivery.id).run();
+    if (!claim.meta?.changes) continue;
+    result.processed++;
+    try {
+      const messageId = await sendProviderEmail(env, settings, delivery);
+      await env.DB.prepare(`UPDATE email_deliveries SET status='sent',provider_message_id=?,
+        error_code='',error_message='',next_retry_at=NULL,sent_at=datetime('now'),updated_at=datetime('now') WHERE id=?`)
+        .bind(messageId || null, delivery.id).run();
+      result.sent++;
+    } catch (e) {
+      const attempts = Number(delivery.attempts || 0) + 1;
+      const retryMinutes = attempts >= 3 || e.permanent ? null : attempts === 1 ? 5 : 30;
+      await env.DB.prepare(`UPDATE email_deliveries SET status='failed',error_code=?,error_message=?,
+        next_retry_at=CASE WHEN ? IS NULL THEN NULL ELSE datetime('now','+' || ? || ' minutes') END,
+        updated_at=datetime('now') WHERE id=?`)
+        .bind(clean(e.code || "send_failed", 60), clean(e.message || "فشل إرسال الإيميل", 300),
+          retryMinutes, retryMinutes, delivery.id).run();
+      result.failed++;
+    }
+  }
+  return result;
+}
+function publicEmailDelivery(d) {
+  return { id: d.id, requestId: d.request_id, requestCode: d.request_code || "", providerId: d.provider_id,
+    providerName: d.provider_name || "", category: d.category || "", status: d.status, attempts: d.attempts,
+    providerMessageId: d.provider_message_id || "", errorCode: d.error_code || "",
+    errorMessage: d.error_message || "", nextRetryAt: d.next_retry_at, sentAt: d.sent_at,
+    createdAt: d.created_at, updatedAt: d.updated_at };
+}
+async function emailAdminData(env) {
+  await ensureEmailSchema(env);
+  const [settings, counts, deliveries, optIn] = await Promise.all([
+    emailSettings(env),
+    env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM email_deliveries WHERE status='waiting_config') AS waiting_config,
+      (SELECT COUNT(*) FROM email_deliveries WHERE status='pending') AS pending,
+      (SELECT COUNT(*) FROM email_deliveries WHERE status IN ('sent','delivered','opened')) AS sent,
+      (SELECT COUNT(*) FROM email_deliveries WHERE status='failed') AS failed,
+      (SELECT COUNT(*) FROM email_deliveries WHERE status='skipped') AS skipped,
+      (SELECT COUNT(*) FROM email_deliveries WHERE status IN ('bounced','complained')) AS bounced`).first(),
+    env.DB.prepare(`SELECT d.*,r.code AS request_code,r.category,p.name AS provider_name
+      FROM email_deliveries d JOIN requests r ON r.id=d.request_id JOIN providers p ON p.id=d.provider_id
+      ORDER BY d.created_at DESC LIMIT 100`).all(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM providers WHERE email_opt_in=1 AND email<>'' AND approved=1 AND is_demo=0").first(),
+  ]);
+  return { settings, counts, optInProviders: Number(optIn?.n || 0),
+    deliveries: (deliveries.results || []).map(publicEmailDelivery) };
 }
 async function listNotifications(env, recipientType, recipientId) {
   try {
@@ -718,22 +1184,113 @@ async function providerChosenRequests(env, provider) {
 }
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(Promise.allSettled([processWhatsAppDeliveries(env, 25), processEmailDeliveries(env, 25)]));
+  },
   async fetch(request, env) {
     const origin = allowedOrigin(request, env);
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/$/, "") || "/";
     if (request.method === "OPTIONS") return json({ ok: true }, 200, origin);
     try {
+      if (path === "/api/whatsapp/webhook" && request.method === "GET") {
+        const mode = url.searchParams.get("hub.mode") || "";
+        const token = url.searchParams.get("hub.verify_token") || "";
+        const challenge = url.searchParams.get("hub.challenge") || "";
+        if (mode === "subscribe" && env.WHATSAPP_WEBHOOK_VERIFY_TOKEN &&
+            timingSafeEqual(token, clean(env.WHATSAPP_WEBHOOK_VERIFY_TOKEN, 200))) {
+          return new Response(challenge, { status: 200, headers: { "content-type": "text/plain" } });
+        }
+        throw new HttpError(403, "تحقق واتساب مو صالح");
+      }
+      if (path === "/api/whatsapp/webhook" && request.method === "POST") {
+        const rawBody = await request.text();
+        if (!(await verifyWhatsAppSignature(env, request, rawBody))) throw new HttpError(403, "توقيع واتساب مو صالح");
+        let payload = {};
+        try { payload = JSON.parse(rawBody || "{}"); } catch { payload = {}; }
+        await ensureWhatsAppSchema(env);
+        for (const entry of payload.entry || []) {
+          for (const change of entry.changes || []) {
+            const value = change.value || {};
+            for (const status of value.statuses || []) {
+              const mapped = ["sent","delivered","read"].includes(status.status) ? status.status
+                : status.status === "failed" ? "failed" : "";
+              if (mapped && status.id) {
+                await env.DB.prepare(`UPDATE whatsapp_deliveries SET status=?,error_code=?,error_message=?,
+                  updated_at=datetime('now') WHERE provider_message_id=?`)
+                  .bind(mapped, clean(status.errors?.[0]?.code || "", 40),
+                    clean(status.errors?.[0]?.title || status.errors?.[0]?.message || "", 300), clean(status.id, 200)).run();
+              }
+            }
+            for (const message of value.messages || []) {
+              const text = clean(message.text?.body || message.button?.text || "", 100).trim().toLowerCase();
+              if (["إيقاف","ايقاف","وقف","stop","unsubscribe"].includes(text)) {
+                const phone = normalizeSaudiPhone(message.from || "");
+                if (phone) await env.DB.prepare(`UPDATE providers SET whatsapp_opt_in=0,
+                  whatsapp_opt_out_at=datetime('now'),updated_at=datetime('now') WHERE phone=?`).bind(phone).run();
+              }
+            }
+          }
+        }
+        return json({ ok: true }, 200, origin);
+      }
+      if (path === "/api/email/unsubscribe" && ["GET","POST"].includes(request.method)) {
+        const providerId = clean(url.searchParams.get("provider") || "", 80);
+        const signature = clean(url.searchParams.get("sig") || "", 128);
+        const expected = await emailUnsubscribeSignature(env, providerId);
+        if (!providerId || !expected || !timingSafeEqual(signature, expected)) throw new HttpError(403, "رابط إيقاف الإيميل مو صالح");
+        await ensureEmailSchema(env);
+        await env.DB.prepare(`UPDATE providers SET email_opt_in=0,email_opt_out_at=datetime('now'),
+          updated_at=datetime('now') WHERE id=?`).bind(providerId).run();
+        return new Response("<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><title>مصنعك بلس</title><body style=\"font-family:Arial;padding:32px\"><h1>تم إيقاف إشعارات الإيميل</h1><p>ما راح توصلك إشعارات طلبات جديدة بالإيميل. تقدر تفعّلها من التطبيق أي وقت.</p></body></html>",
+          { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+      }
+      if (path === "/api/email/webhook" && request.method === "POST") {
+        // Resend/Svix webhook: لا نغيّر حالة إلا إذا وُجد سر تحقق مضبوط؛ بدونه نرفض.
+        if (!clean(env.RESEND_WEBHOOK_SECRET || "", 300)) throw new HttpError(503, "ويب هوك الإيميل بانتظار سر التحقق");
+        const rawBody = await request.text();
+        const id = request.headers.get("svix-id") || "";
+        const timestamp = request.headers.get("svix-timestamp") || "";
+        const signatures = request.headers.get("svix-signature") || "";
+        const secretValue = clean(env.RESEND_WEBHOOK_SECRET, 300).replace(/^whsec_/, "");
+        let secretBytes;
+        try { secretBytes = Uint8Array.from(atob(secretValue), (c) => c.charCodeAt(0)); }
+        catch { secretBytes = new TextEncoder().encode(secretValue); }
+        const key = await crypto.subtle.importKey("raw", secretBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+        const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${id}.${timestamp}.${rawBody}`));
+        const expected = btoa(String.fromCharCode(...new Uint8Array(digest)));
+        const valid = signatures.split(" ").some((part) => timingSafeEqual(part.replace(/^v1,/, ""), expected));
+        if (!id || !timestamp || !valid) throw new HttpError(403, "توقيع ويب هوك الإيميل مو صالح");
+        let payload = {};
+        try { payload = JSON.parse(rawBody || "{}"); } catch { payload = {}; }
+        const type = clean(payload.type || "", 80);
+        const emailId = clean(payload.data?.email_id || payload.data?.id || "", 200);
+        const mapped = { "email.sent": "sent", "email.delivered": "delivered", "email.opened": "opened",
+          "email.bounced": "bounced", "email.complained": "complained", "email.failed": "failed" }[type];
+        if (mapped && emailId) {
+          await ensureEmailSchema(env);
+          await env.DB.prepare(`UPDATE email_deliveries SET status=?,updated_at=datetime('now')
+            WHERE provider_message_id=?`).bind(mapped, emailId).run();
+          if (["bounced","complained"].includes(mapped)) {
+            await env.DB.prepare(`UPDATE providers SET email_opt_in=0,email_opt_out_at=datetime('now'),
+              updated_at=datetime('now') WHERE id IN (SELECT provider_id FROM email_deliveries WHERE provider_message_id=?)`)
+              .bind(emailId).run();
+          }
+        }
+        return json({ ok: true }, 200, origin);
+      }
       assertAllowedOrigin(request, env);
       if (!env.DB) throw new HttpError(503, "قاعدة البيانات ما ارتبطت للحين");
       if (request.method === "GET" && path === "/health") {
-        return json({ ok: true, service: "masnaek-plus-api", database: "connected", maxProviders: await maxProviders(env) }, 200, origin);
+        const wa = await whatsappSettings(env);
+        return json({ ok: true, service: "masnaek-plus-api", database: "connected", maxProviders: await maxProviders(env), whatsapp: { enabled: wa.enabled, configured: wa.configured, status: wa.status }, email: await emailSettings(env).then((em) => ({ enabled: em.enabled, configured: em.configured, status: em.status })) }, 200, origin);
       }
       if (request.method === "GET" && path === "/api/bootstrap") {
         const result = { ok: true, maxProviders: await maxProviders(env), paymentLink: "",
           customer: null, provider: null, customerRequests: [], providerRequests: [], providerChosenRequests: [],
           customerNotifications: [], providerNotifications: [], providerInvoices: [], supportTickets: [],
           advertisements: await activeAdvertisements(env), maintenanceSettings: await maintenanceSettings(env),
+          whatsapp: await whatsappSettings(env), email: await emailSettings(env),
           maintenancePlans: await activeMaintenancePlans(env), customerMaintenanceContracts: [],
           providerMaintenanceContracts: [],
           invalidCustomerSession: false, invalidProviderSession: false };
@@ -791,10 +1348,16 @@ export default {
         const crNumber = clean(body.crNumber, 40), portfolioUrl = clean(body.portfolioUrl, 500), serviceAreas = maskContactLeaks(body.serviceAreas, 300);
         if (portfolioUrl && !/^https:\/\//i.test(portfolioUrl)) throw new HttpError(400, "رابط صور الأعمال لازم يبدأ بـ https");
         const verificationStatus = (crNumber || portfolioUrl) ? "بانتظار التوثيق" : "غير موثق";
+        await ensureWhatsAppSchema(env);
+        await ensureEmailSchema(env);
+        const providerEmail = body.email ? validEmail(body.email) : "";
+        if (body.email && !providerEmail) throw new HttpError(400, "اكتب بريداً إلكترونياً صحيحاً أو اتركه فاضياً");
+        if (body.emailOptIn && !providerEmail) throw new HttpError(400, "اكتب بريدك الإلكتروني حتى نفعل إشعارات الإيميل");
         try {
-          await env.DB.prepare(`INSERT INTO providers(id,name,category,phone,district,token_hash,cr_number,portfolio_url,service_areas,verification_status)
-            VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(id, clean(body.name, 160), body.category, phone, clean(body.district, 120),
-            await sha256(token), crNumber, portfolioUrl, serviceAreas, verificationStatus).run();
+          await env.DB.prepare(`INSERT INTO providers(id,name,category,phone,district,token_hash,cr_number,portfolio_url,service_areas,verification_status,whatsapp_opt_in,whatsapp_opted_at,email,email_opt_in,email_opted_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,CASE WHEN ?=1 THEN datetime('now') ELSE NULL END,?,?,CASE WHEN ?=1 THEN datetime('now') ELSE NULL END)`).bind(id, clean(body.name, 160), body.category, phone, clean(body.district, 120),
+            await sha256(token), crNumber, portfolioUrl, serviceAreas, verificationStatus, body.whatsappOptIn ? 1 : 0, body.whatsappOptIn ? 1 : 0,
+            providerEmail, body.emailOptIn ? 1 : 0, body.emailOptIn ? 1 : 0).run();
         } catch (e) {
           if (!String(e).includes("cr_number")) throw e;
           await env.DB.prepare("INSERT INTO providers(id,name,category,phone,district,token_hash) VALUES (?,?,?,?,?,?)")
@@ -802,7 +1365,7 @@ export default {
         }
         await notify(env, "admin", "", "provider_registered", "مزود جديد بانتظار الاعتماد", `${clean(body.name, 160)} — ${body.category}`);
         await logEvent(env, "provider_registered", "provider", id, body.category);
-        return json({ ok: true, provider: { id, name: clean(body.name, 160), category: body.category, approved: 0, verificationStatus }, token }, 201, origin);
+        return json({ ok: true, provider: { id, name: clean(body.name, 160), category: body.category, approved: 0, verificationStatus, whatsapp_opt_in: body.whatsappOptIn ? 1 : 0, email: providerEmail, email_opt_in: body.emailOptIn ? 1 : 0 }, token }, 201, origin);
       }
       if (request.method === "POST" && path === "/api/providers/claim") {
         await assertRateLimit(env, request, "provider_claim", 10, 60);
@@ -820,11 +1383,49 @@ export default {
           throw new HttpError(401, "رمز التفعيل مو صالح أو منتهي، اطلب رمزاً جديداً من الإدارة");
         }
         const token = randomToken();
+        await ensureWhatsAppSchema(env);
+        await ensureEmailSchema(env);
+        const claimEmail = body.email ? validEmail(body.email) : "";
+        if (body.email && !claimEmail) throw new HttpError(400, "اكتب بريداً إلكترونياً صحيحاً أو اتركه فاضياً");
+        if (body.emailOptIn && !claimEmail) throw new HttpError(400, "اكتب بريدك الإلكتروني حتى نفعل إشعارات الإيميل");
         await env.DB.prepare(`UPDATE providers SET token_hash=?,account_activated=1,
+          whatsapp_opt_in=?,whatsapp_opted_at=CASE WHEN ?=1 THEN datetime('now') ELSE whatsapp_opted_at END,
+          whatsapp_opt_out_at=CASE WHEN ?=1 THEN NULL ELSE whatsapp_opt_out_at END,
+          email=CASE WHEN ?<>'' THEN ? ELSE email END,
+          email_opt_in=?,email_opted_at=CASE WHEN ?=1 THEN datetime('now') ELSE email_opted_at END,
+          email_opt_out_at=CASE WHEN ?=1 THEN NULL ELSE email_opt_out_at END,
           activation_code_hash=NULL,activation_expires_at=NULL,updated_at=datetime('now') WHERE id=?`)
-          .bind(await sha256(token), provider.id).run();
+          .bind(await sha256(token), body.whatsappOptIn ? 1 : 0, body.whatsappOptIn ? 1 : 0, body.whatsappOptIn ? 1 : 0,
+            claimEmail, claimEmail, body.emailOptIn ? 1 : 0, body.emailOptIn ? 1 : 0, body.emailOptIn ? 1 : 0, provider.id).run();
         await logEvent(env, "provider_claimed", "provider", provider.id, provider.category);
-        return json({ ok: true, provider: { id: provider.id, name: provider.name, category: provider.category, approved: provider.approved }, token }, 200, origin);
+        return json({ ok: true, provider: { id: provider.id, name: provider.name, category: provider.category, approved: provider.approved, whatsapp_opt_in: body.whatsappOptIn ? 1 : 0, email: claimEmail, email_opt_in: body.emailOptIn ? 1 : 0 }, token }, 200, origin);
+      }
+      if (request.method === "POST" && path === "/api/providers/whatsapp-opt-in") {
+        const provider = await providerAuth(request, env);
+        const body = await bodyJson(request);
+        const optIn = body.optIn ? 1 : 0;
+        await ensureWhatsAppSchema(env);
+        await env.DB.prepare(`UPDATE providers SET whatsapp_opt_in=?,
+          whatsapp_opted_at=CASE WHEN ?=1 THEN datetime('now') ELSE whatsapp_opted_at END,
+          whatsapp_opt_out_at=CASE WHEN ?=1 THEN NULL ELSE datetime('now') END,
+          updated_at=datetime('now') WHERE id=?`).bind(optIn, optIn, optIn, provider.id).run();
+        await logEvent(env, optIn ? "whatsapp_opt_in" : "whatsapp_opt_out", "provider", provider.id, provider.category);
+        return json({ ok: true, whatsappOptIn: !!optIn, whatsapp: await whatsappSettings(env) }, 200, origin);
+      }
+      if (request.method === "POST" && path === "/api/providers/email-opt-in") {
+        const provider = await providerAuth(request, env);
+        const body = await bodyJson(request);
+        const optIn = body.optIn ? 1 : 0;
+        await ensureEmailSchema(env);
+        const email = body.email === undefined ? validEmail(provider.email || "") : validEmail(body.email);
+        if (body.email && !email) throw new HttpError(400, "اكتب بريداً إلكترونياً صحيحاً");
+        if (optIn && !email) throw new HttpError(400, "اكتب بريدك الإلكتروني حتى نفعل إشعارات الإيميل");
+        await env.DB.prepare(`UPDATE providers SET email=?,email_opt_in=?,
+          email_opted_at=CASE WHEN ?=1 THEN datetime('now') ELSE email_opted_at END,
+          email_opt_out_at=CASE WHEN ?=1 THEN NULL ELSE datetime('now') END,
+          updated_at=datetime('now') WHERE id=?`).bind(email, optIn, optIn, optIn, provider.id).run();
+        await logEvent(env, optIn ? "email_opt_in" : "email_opt_out", "provider", provider.id, provider.category);
+        return json({ ok: true, email, emailOptIn: !!optIn, emailSettings: await emailSettings(env) }, 200, origin);
       }
       if (request.method === "POST" && path === "/api/requests") {
         await assertRateLimit(env, request, "request_create", 30, 60);
@@ -863,8 +1464,12 @@ export default {
           urgency === "طارئ" ? "طلب صيانة طارئ يحتاج رد سريع" : "وصلك طلب جديد للتسعير الأعمى",
           `${code} — ${body.type} ${body.category} — هدف أول رد ${slaMinutes} دقيقة`, id);
         await notify(env, "admin", "", "new_request", "طلب جديد", `${code} — ${body.type} ${body.category} — مدعوون: ${invitedIds.length}`, id);
+        const whatsapp = customer.is_demo ? { queued: 0, waitingConfig: 0, skippedNoOptIn: invitedIds.length, sent: 0, failed: 0 }
+          : await queueWhatsAppForInvited(env, { id, code }, invitedIds);
+        const email = customer.is_demo ? { queued: 0, waitingConfig: 0, skippedNoOptIn: invitedIds.length, sent: 0, failed: 0 }
+          : await queueEmailForInvited(env, { id, code }, invitedIds);
         await logEvent(env, "request_created", "request", id, code);
-        return json({ ok: true, request: { id, code, invited: invitedIds.length, maintenanceUrgency: urgency, visitFeeAmount: visitFee, paymentMode: "provider_direct", responseDueAt, slaMinutes } }, 201, origin);
+        return json({ ok: true, request: { id, code, invited: invitedIds.length, whatsapp, email, maintenanceUrgency: urgency, visitFeeAmount: visitFee, paymentMode: "provider_direct", responseDueAt, slaMinutes } }, 201, origin);
       }
       if (request.method === "POST" && path === "/api/quotes") {
         const provider = await providerAuth(request, env);
@@ -1365,7 +1970,7 @@ export default {
         if (request.method === "GET" && path === "/api/admin/overview") {
           let providers;
           try {
-            providers = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,created_at,cr_number,portfolio_url,service_areas,verification_status,verified_at,account_activated
+            providers = await env.DB.prepare(`SELECT id,name,category,phone,district,approved,is_demo,created_at,cr_number,portfolio_url,service_areas,verification_status,verified_at,account_activated,whatsapp_opt_in,whatsapp_opted_at,whatsapp_opt_out_at,email,email_opt_in,email_opted_at,email_opt_out_at
               FROM providers ORDER BY approved ASC, created_at DESC LIMIT 500`).all();
           } catch {
             providers = await env.DB.prepare("SELECT id,name,category,phone,district,approved,is_demo,created_at FROM providers ORDER BY approved ASC, created_at DESC LIMIT 500").all();
@@ -1490,6 +2095,8 @@ export default {
             counts: safeCounts, metrics: { ...safeMetrics, ...adsMetrics, ...maintenanceMetrics },
             invoices, tickets, events, errors, adminNotifications,
             advertisements, maintenancePlans, maintenanceContracts, maintenanceVisits,
+            whatsapp: isOwner(actor) ? await whatsappAdminData(env) : null,
+            email: isOwner(actor) ? await emailAdminData(env) : null,
             maintenanceSettings: canMaintenance ? await maintenanceSettings(env) : null,
             providers: safeProviders,
             requests: canRequests ? (requests.results || []).map((r) => ({ ...publicRequest(r), customerName: r.customer_name, customerPhone: r.customer_phone, quoteCount: r.quote_count, invitedCount: r.invited_count })) : [] }, 200, origin);
@@ -1752,11 +2359,39 @@ export default {
           await logAdmin(env, "issue_provider_activation_code", "provider", provider.id, provider.category, actor);
           return json({ ok: true, code, expiresAt, provider: { id: provider.id, name: provider.name, phone: provider.phone, category: provider.category } }, 200, origin);
         }
+        if (request.method === "POST" && path === "/api/admin/whatsapp/process") {
+          requireOwner(actor);
+          const body = await bodyJson(request);
+          if (body.resetFailed) {
+            await ensureWhatsAppSchema(env);
+            await env.DB.prepare(`UPDATE whatsapp_deliveries SET attempts=0,next_retry_at=NULL,
+              status=CASE WHEN status='failed' THEN 'pending' ELSE status END,updated_at=datetime('now')
+              WHERE status IN ('failed','waiting_config','pending')`).run();
+          }
+          const result = await processWhatsAppDeliveries(env, 50);
+          await logAdmin(env, "process_whatsapp_deliveries", "whatsapp", "", JSON.stringify(result), actor);
+          return json({ ok: true, result, whatsapp: await whatsappAdminData(env) }, 200, origin);
+        }
+        if (request.method === "POST" && path === "/api/admin/email/process") {
+          requireOwner(actor);
+          const body = await bodyJson(request);
+          if (body.resetFailed) {
+            await ensureEmailSchema(env);
+            await env.DB.prepare(`UPDATE email_deliveries SET attempts=0,next_retry_at=NULL,
+              status=CASE WHEN status='failed' THEN 'pending' ELSE status END,updated_at=datetime('now')
+              WHERE status IN ('failed','waiting_config','pending')`).run();
+          }
+          const result = await processEmailDeliveries(env, 50);
+          await logAdmin(env, "process_email_deliveries", "email", "", JSON.stringify(result), actor);
+          return json({ ok: true, result, email: await emailAdminData(env) }, 200, origin);
+        }
         if (request.method === "PUT" && path === "/api/admin/settings") {
           const body = await bodyJson(request);
           if (body.maxProviders !== undefined) requireOwner(actor); // حد المزودين قرار مالك فقط، والقيمة الحالية 12 باختيار أحمد الصريح في 24 ديسمبر 2026
           if (body.paymentLink !== undefined) requireOwner(actor);
           if (body.maintenanceSettings !== undefined) requireAdminPermission(actor, "maintenance");
+          if (body.whatsappSettings !== undefined) requireOwner(actor);
+          if (body.emailSettings !== undefined) requireOwner(actor);
           const out = { ok: true };
           if (body.maxProviders !== undefined) {
             const value = Number(body.maxProviders);
@@ -1792,6 +2427,32 @@ export default {
             await logAdmin(env, "update_maintenance_settings", "settings", "maintenance",
               `enabled=${values.maintenance_visit_fee_enabled};fee=${values.maintenance_visit_fee_amount};emergency=${values.maintenance_emergency_visit_fee_amount};deduct=${values.maintenance_visit_fee_deduct_on_completion}`, actor);
             out.maintenanceSettings = await maintenanceSettings(env);
+          }
+          if (body.whatsappSettings !== undefined) {
+            const ws = body.whatsappSettings || {};
+            const templateName = clean(ws.templateName || "masnaek_new_request_ar", 100);
+            const templateLanguage = clean(ws.templateLanguage || "ar", 20);
+            if (!/^[a-z0-9_]+$/.test(templateName)) throw new HttpError(400, "اسم قالب واتساب لازم حروف إنجليزية صغيرة وأرقام وشرطة سفلية بس");
+            if (!/^[a-z]{2}(_[A-Z]{2})?$/.test(templateLanguage)) throw new HttpError(400, "لغة قالب واتساب مو صالحة، مثال ar أو ar_SA");
+            const values = {
+              whatsapp_enabled: ws.enabled ? "1" : "0",
+              whatsapp_template_name: templateName,
+              whatsapp_template_language: templateLanguage,
+            };
+            for (const [key, value] of Object.entries(values)) {
+              await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES (?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+                .bind(key, value).run();
+            }
+            await logAdmin(env, "update_whatsapp_settings", "settings", "whatsapp",
+              `enabled=${values.whatsapp_enabled};template=${templateName};language=${templateLanguage}`, actor);
+            out.whatsapp = await whatsappAdminData(env);
+          }
+          if (body.emailSettings !== undefined) {
+            const enabled = body.emailSettings?.enabled ? "1" : "0";
+            await env.DB.prepare("INSERT INTO settings(key,value,updated_at) VALUES ('email_notifications_enabled',?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')")
+              .bind(enabled).run();
+            await logAdmin(env, "update_email_settings", "settings", "email", `enabled=${enabled}`, actor);
+            out.email = await emailAdminData(env);
           }
           return json(out, 200, origin);
         }
@@ -1901,7 +2562,7 @@ export default {
         if (request.method === "GET" && path === "/api/admin/export") {
           requireOwner(actor);
           const tables = ["customers", "providers", "requests", "request_invitations", "quotes", "ratings", "settings", "admin_accounts", "admin_actions",
-            "notifications", "app_events", "error_events", "invoices", "support_tickets", "advertisements", "maintenance_plans", "maintenance_contracts", "maintenance_visits", "request_messages", "off_platform_reports"];
+            "notifications", "app_events", "error_events", "invoices", "support_tickets", "advertisements", "maintenance_plans", "maintenance_contracts", "maintenance_visits", "request_messages", "off_platform_reports", "whatsapp_deliveries", "email_deliveries"];
           const backup = { exportedAt: new Date().toISOString(), service: "masnaek-plus", tables: {}, truncatedTables: [] };
           for (const table of tables) {
             try {
@@ -1924,8 +2585,12 @@ export default {
           if (!row) throw new HttpError(404, "الطلب مو موجود أو مغلق");
           const invitedIds = await inviteProviders(env, row);
           for (const pid of invitedIds) await notify(env, "provider", pid, "new_request", "وصلك طلب جديد للتسعير الأعمى", `${row.code} — ${row.category}`, row.id);
+          const whatsapp = row.is_demo ? { queued: 0, waitingConfig: 0, skippedNoOptIn: invitedIds.length, sent: 0, failed: 0 }
+            : await queueWhatsAppForInvited(env, row, invitedIds);
+          const email = row.is_demo ? { queued: 0, waitingConfig: 0, skippedNoOptIn: invitedIds.length, sent: 0, failed: 0 }
+            : await queueEmailForInvited(env, row, invitedIds);
           await logAdmin(env, "invite_providers", "request", row.id, String(invitedIds.length), actor);
-          return json({ ok: true, invited: invitedIds.length }, 200, origin);
+          return json({ ok: true, invited: invitedIds.length, whatsapp, email }, 200, origin);
         }
         if (request.method === "POST" && path === "/api/admin/demo/seed") {
           requireOwner(actor);

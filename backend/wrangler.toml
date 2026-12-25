@@ -5,9 +5,14 @@ workers_dev = true
 
 [vars]
 ALLOWED_ORIGIN = "https://korea198660-netizen.github.io"
+WHATSAPP_APP_URL = "https://korea198660-netizen.github.io/masnaek-plus-app/"
+MASNAEK_API_BASE = "https://masnaek-plus-api.korea198660.workers.dev"
+
+[triggers]
+crons = ["*/15 * * * *"]
 
 [[d1_databases]]
 binding = "DB"
 database_name = "masnaek-plus"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "e1761d54-b5b0-42dc-acf7-1229da081a91"
 migrations_dir = "migrations"
