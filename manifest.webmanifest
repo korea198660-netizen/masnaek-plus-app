@@ -5,7 +5,7 @@
     "productivity",
     "utilities"
   ],
-  "description": "منصة سعودية بالرياض تربطك بالمصانع والورش والفنيين لخدمات التصنيع والصيانة والتوريد.",
+  "description": "مصنع بلس أب منصة سعودية بالرياض تربطك بالمصانع والورش والفنيين لخدمات التصنيع والصيانة والتوريد.",
   "dir": "rtl",
   "display": "standalone",
   "display_override": [
@@ -64,9 +64,9 @@
   ],
   "id": "./index.html",
   "lang": "ar-SA",
-  "name": "مصنعك بلس",
+  "name": "مصنع بلس أب",
   "scope": "./",
-  "short_name": "مصنعك بلس",
+  "short_name": "مصنع بلس أب",
   "start_url": "./index.html",
   "theme_color": "#0b2e35"
 }
